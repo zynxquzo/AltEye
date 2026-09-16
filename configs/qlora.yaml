@@ -1,0 +1,29 @@
+# QLoRA 파인튜닝 설정 (자리 표시 - 데이터/모델 확정 후 값 채움)
+# 실행 환경: Colab/Kaggle 무료 T4 (별도 유료 GPU 서버 사용 안 함)
+lora:
+  r: 16
+  alpha: 32
+  dropout: 0.05
+  target_modules: null       # 모델 선정 후 확인 (예: ["q_proj", "v_proj"])
+
+quantization:
+  load_in_4bit: true
+  bnb_4bit_compute_dtype: "bfloat16"
+  bnb_4bit_quant_type: "nf4"
+
+training:
+  num_train_epochs: 3
+  per_device_train_batch_size: 1
+  gradient_accumulation_steps: 8
+  learning_rate: 2.0e-4
+  eval_strategy: "epoch"
+  metric_for_best_model: "macro_f1_7class"
+  greater_is_better: true
+  class_weighted_loss: true   # 클래스 불균형 대응
+  seed: 42
+
+data:
+  train_split: 0.8
+  val_split: 0.1
+  test_split: 0.1
+  upsample_minority_classes: true

@@ -1,0 +1,7 @@
+# 베이스 VLM 설정 (자리 표시 - 모델 미선정)
+# 후보: Qwen2-VL-*, InternVL2-* 등 로컬 GGUF 서빙 가능한 오픈소스 VLM
+base_model: null            # 예: "Qwen/Qwen2-VL-7B-Instruct"
+quantization: null          # 예: "q4_k_m" (GGUF 변환 시)
+ollama_model_name: null     # 예: "alteye-qwen2vl"
+max_image_side: 768
+prompt_template_dir: "configs/prompts"

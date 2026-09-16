@@ -1,0 +1,23 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+*.egg-info/
+
+# 실제 대회 데이터는 리포지토리에 커밋하지 않음
+data/raw/*
+data/sample/*
+data/processed/*
+!data/raw/.gitkeep
+!data/sample/.gitkeep
+!data/processed/.gitkeep
+
+# 모델 산출물
+*.gguf
+outputs/
+checkpoints/
+
+.ipynb_checkpoints/
+.DS_Store
+.vscode/

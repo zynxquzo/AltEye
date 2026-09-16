@@ -1,0 +1,31 @@
+# AltEye - 의존성 정의
+# 설치: pip install -r requirements.txt
+# (학습은 Colab/Kaggle 무료 GPU, 추론/데모는 로컬 GGUF+Ollama를 전제로 함)
+
+# --- 공통 ---
+numpy>=1.26
+pandas>=2.2
+pillow>=10.4
+pydantic>=2.8
+pyyaml>=6.0
+tqdm>=4.66
+
+# --- 평가 지표 ---
+scikit-learn>=1.5
+
+# --- 멀티모달/파인튜닝 (Colab·Kaggle 학습용, 로컬 CPU 환경에선 선택 설치) ---
+torch>=2.3
+transformers>=4.44
+accelerate>=0.33
+peft>=0.12
+bitsandbytes>=0.43; platform_system != "Windows"
+trl>=0.9
+datasets>=2.20
+
+# --- GGUF 변환 / 로컬 추론 연동 ---
+# llama-cpp-python은 GGUF 변환 검증용 (선택), 실제 서빙은 Ollama CLI(별도 설치) 사용
+ollama>=0.3
+
+# --- 개발/테스트 ---
+pytest>=8.3
+ruff>=0.6
