@@ -2,18 +2,47 @@
 
 대회 일정: 2026-09-15 ~ 2026-11-06 (약 7.5주)
 
-## 데이터 도착 즉시 (Day 0)
+## 데이터 도착 즉시 (Day 0) — 2026-09-18 완료
 
-- [ ] `data/raw/`(또는 `data/sample/`)에 실 데이터 배치
-- [ ] `src/alteye/data/schema.py`의 `KoAltQRecord`가 실제 필드명/타입과
-      일치하는지 확인 (특히 `heading_path` 구조, `image_url` vs
-      `image_file` 사용 여부)
-- [ ] `scripts/eval_zeroshot.py --backend dummy --metadata <실제 경로>`로
-      로더가 실 데이터를 예외 없이 읽는지 확인
-- [ ] 라벨 7범주 분포 확인 → 클래스 불균형 정도 파악 (특히 무관형 등
-      소수 클래스)
-- [ ] 샘플 299쌍으로 EDA: alt_text 길이 분포, in_link 비율, context_text
-      존재 여부, kogl_marker 비율
+- [x] `data/raw/`에 실 데이터 배치 (`train/` 2,400건, `test/` 600건, `docs/`,
+      `sample_submission.csv`; data.zip 자체와 압축 해제 산출물은
+      `.gitignore`로 커밋 제외)
+- [x] `src/alteye/data/schema.py`의 `KoAltQRecord`가 실제 필드명/타입과
+      일치하는지 확인 — 불일치 3건 발견 후 수정 완료:
+      `page_url` 필드 추가, `heading_path`를 `" > "` 브레드크럼 문자열 →
+      `list[str]` 파싱(+원본은 `heading_path_raw`에 보관), `link_dest`
+      기본값 `None`→`""` 및 "링크 URL"이 아니라 "링크 표시 텍스트(anchor
+      text)"임을 docstring에 반영. `model_config extra="forbid"`로 스키마
+      누락 필드가 조용히 버려지는 문제 재발 방지.
+- [x] `KoAltQRecord.model_validate()`를 train 2,400건 + test 600건 전체에
+      실행해 ValidationError 0건 확인
+- [x] 라벨 7범주 분포 확인 → `scripts/validate_incoming_data.py`로 검증 완료:
+      적절 1616(67.3%)·불충분형 527(22.0%)·중복형 145(6.0%)·무관형 38(1.6%)·
+      파일명형 26(1.1%)·장식오용형 26(1.1%)·무의미형 22(0.9%)
+- [x] EDA 1차: alt_text 길이 분포, in_link/kogl_marker 비율·상관관계,
+      이미지 해상도/종횡비, 경계 사례 확인 완료
+      ([notebooks/01_eda.ipynb](notebooks/01_eda.ipynb),
+      [docs/02_eda.md](docs/02_eda.md))
+
+## 다음 할 일 (전처리 착수) — 2026-09-18 EDA에서 도출
+
+- [ ] SVG 이미지 74장 래스터화 파이프라인 추가 (Pillow가 못 여는 포맷,
+      `docs/02_eda.md` 3절)
+- [ ] 손상된 PNG 1장(`0f11b24fae2a3a05.png`) 처리 방침 결정: 스킵 vs
+      `image_url`로 재수집 시도
+- [ ] `scripts/validate_incoming_data.py`에 "파일은 있지만 열리지 않음"
+      체크 추가 (현재는 존재 여부만 검사)
+- [ ] train 2,400건 내 학습/검증(train/val) 분할 — 대회 측 train/test
+      분할과 동일하게 page_url·image_url 기준 누출 차단 원칙 적용
+- [ ] `HeuristicRoleClassifier`의 `kogl_marker=True → DECORATIVE` 규칙
+      재검토 (EDA 결과 kogl_marker는 라벨 분포와 상관관계가 없었음,
+      `docs/02_eda.md` 4절)
+
+## 리팩토링 후보 (지금 안 함, 나중에)
+
+- [ ] `link_dest` → `link_anchor_text`로 필드명 변경 (의미가 "링크 URL"이
+      아니라 "링크의 표시 텍스트"로 확인됨, 2026-09-18). 지금은 데이터 도착
+      직후 안정화가 우선이라 보류.
 
 ## 모델링
 

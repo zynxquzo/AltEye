@@ -82,22 +82,46 @@ pytest
    alteye-<model> --metadata data/raw/metadata.jsonl --labels
    data/raw/labels.csv`
 
-## 데이터 (KoAltQ, 가칭)
+## 데이터 (KoAltQ)
 
-- 이미지(PNG/JPG) + 메타데이터(JSON Lines) + 라벨(CSV)
-- 샘플 299쌍(~36MB), 전체 3,000쌍
-- 스키마: `record_id`, `image_file`/`image_url`, `alt_text`, `page_title`,
-  `context_text`(최대 500자), `in_link`, `link_dest`, `heading_path`,
-  `kogl_marker`, `label`(7범주)
+2026-09-18 데이터 도착 완료 (`data.zip`, 대회 측 배포). 실제 데이터는
+`.gitignore`로 커밋 제외되며 로컬 `data/raw/`에만 존재한다.
+
+- 학습 2,400쌍 (`data/raw/train/`, 라벨 포함) + 평가 600쌍
+  (`data/raw/test/`, 라벨 없음, 제출용) — 원본 3,000쌍을 80:20으로 분할
+- 이미지(PNG/JPG/GIF/SVG 등, 일부는 `.do`/`.es`/`.php` 확장자로 저장된
+  서버 스크립트 경로) + 메타데이터(JSON Lines/CSV)
+- 스키마: `record_id`, `page_url`, `image_file`/`image_url`, `alt_text`,
+  `page_title`, `context_text`(최대 500자), `in_link`, `link_dest`(링크의
+  표시 텍스트, URL 아님), `heading_path`(`" > "` 브레드크럼 문자열 →
+  `list[str]`로 파싱, 원본은 `heading_path_raw`), `kogl_marker`, `label`(7범주)
 - 자세한 필드 정의: [src/alteye/data/schema.py](src/alteye/data/schema.py)
+- 검증: `python scripts/validate_incoming_data.py --metadata data/raw/train/records.jsonl`
+  (스키마 검증, 이미지 존재 여부, 라벨 분포 리포트)
+- EDA: [docs/02_eda.md](docs/02_eda.md), [notebooks/01_eda.ipynb](notebooks/01_eda.ipynb)
 
 ## 평가
 
 - 이진 F1(적절/부적절) + 7범주 macro-F1 가중 합산 (가중치는 공식 규정
   발표 전까지 자리 표시값 0.5/0.5, [src/alteye/metrics/scoring.py](src/alteye/metrics/scoring.py) 참고)
-- 목표: 제로샷 VLM 베이스라인 상회
+- 목표: 제로샷 VLM 베이스라인 상회 (평가셋 기준 macro-F1 0.513 / 이진 F1
+  0.687, `data/raw/docs/베이스라인_20260917.md` 참고)
 - 사람 라벨러 간 일치율(Cohen's κ ≈ 0.75)이 성능 상한
 
 ## 진행 상황
+
+9단계 파이프라인 기준 (자세한 문서는 [docs/](docs/)):
+
+| 단계 | 상태 | 비고 |
+|---|---|---|
+| 1. 문제 정의 | 완료 | 위 "개요" 참고 |
+| 2. 데이터 분석(EDA) | 진행중 | [docs/02_eda.md](docs/02_eda.md) 1차 완료 |
+| 3. 전처리 | 미착수 | SVG 래스터화, 손상 이미지 처리, train/val 분할 예정 |
+| 4. 모델 선정 이유 | 미착수 | 후보군만 명시, 비교 전 |
+| 5. 실험 | 미착수 | 더미 배선 검증만 완료 |
+| 6. 성능 비교 | 미착수 | |
+| 7. 오류 분석 | 미착수 | |
+| 8. 개선 | 미착수 | |
+| 9. 최종 서비스화 | 미착수 | |
 
 데이터 도착 후 할 일과 주차별 로드맵은 [TODO.md](TODO.md) 참고.

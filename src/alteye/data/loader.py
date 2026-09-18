@@ -46,21 +46,28 @@ def load_records(
 
 
 def make_dummy_records(n: int = 8) -> list[KoAltQRecord]:
-    """단위 테스트/파이프라인 드라이런용 더미 레코드 생성 (실제 이미지 없음)."""
+    """단위 테스트/파이프라인 드라이런용 더미 레코드 생성 (실제 이미지 없음).
+
+    실데이터(koaltq_train)와 같은 형태를 흉내낸다: link_dest는 URL이 아니라
+    링크의 표시 텍스트이고, heading_path는 " > " 연결 브레드크럼 문자열로 온다
+    (일부는 빈 문자열).
+    """
     labels = list(AltLabel)
     records = []
     for i in range(n):
         label = labels[i % len(labels)]
+        heading_path_raw = "Home > Section" if i % 4 != 0 else ""
         records.append(
             KoAltQRecord(
                 record_id=f"dummy_{i:04d}",
+                page_url=f"https://example.com/page{i}",
                 image_file=f"dummy_{i:04d}.png",
                 alt_text=f"더미 alt 텍스트 {i}",
                 page_title="더미 페이지 제목",
                 context_text="더미 주변 문맥 텍스트입니다.",
                 in_link=(i % 3 == 0),
-                link_dest="https://example.com" if (i % 3 == 0) else None,
-                heading_path=["Home", "Section"],
+                link_dest="자세히 보기" if (i % 3 == 0) else "",
+                heading_path=heading_path_raw,
                 kogl_marker=(i % 5 == 0),
                 label=label,
             )

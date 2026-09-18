@@ -35,7 +35,7 @@ def test_load_records_from_jsonl_and_csv(tmp_path):
         "page_title": "타이틀",
         "context_text": "문맥",
         "in_link": False,
-        "link_dest": None,
+        "link_dest": "",
         "heading_path": ["A", "B"],
         "kogl_marker": False,
     }
