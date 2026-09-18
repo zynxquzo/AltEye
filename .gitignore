@@ -6,6 +6,7 @@ venv/
 *.egg-info/
 
 # 실제 대회 데이터는 리포지토리에 커밋하지 않음
+data.zip
 data/raw/*
 data/sample/*
 data/processed/*
