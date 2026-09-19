@@ -38,13 +38,17 @@ alteye/
 ├── src/alteye/
 │   ├── data/            # KoAltQ 스키마 + 로더 (schema.py, loader.py)
 │   ├── labels/          # 7범주 라벨 enum, 이진 접기 맵, 역할 enum
+│   ├── preprocessing/   # 3단계: 이미지 정규화/래스터화, 텍스트 정규화, train/val 분할
 │   ├── role_classifier/ # 1단계: 이미지 역할 분류 (base + heuristic 베이스라인)
 │   ├── consistency/     # 2단계: (이미지, alt, 문맥) 정합성 판정 인터페이스
 │   ├── models/          # 판정기 백엔드 (dummy, Ollama VLM 자리 표시)
 │   ├── metrics/         # 이진 F1 / 7범주 macro-F1 계산
 │   └── pipeline.py       # 1단계 -> 2단계 오케스트레이션
 ├── scripts/
-│   └── eval_zeroshot.py # 제로샷 베이스라인 평가 (백엔드 교체 가능)
+│   ├── eval_zeroshot.py            # 제로샷 베이스라인 평가 (백엔드 교체 가능)
+│   ├── preprocess_data.py          # 3단계 전처리 오케스트레이션
+│   ├── ablation_role_classifier.py # HeuristicRoleClassifier 규칙 ablation
+│   └── validate_incoming_data.py   # 원본/전처리 데이터 검증
 ├── configs/              # model.yaml, qlora.yaml (자리 표시, 값 미확정)
 ├── notebooks/            # Colab/Kaggle 학습 노트북 (데이터 도착 후 작성)
 ├── tests/                # 더미 데이터 기반 단위 테스트
@@ -97,8 +101,13 @@ pytest
   `list[str]`로 파싱, 원본은 `heading_path_raw`), `kogl_marker`, `label`(7범주)
 - 자세한 필드 정의: [src/alteye/data/schema.py](src/alteye/data/schema.py)
 - 검증: `python scripts/validate_incoming_data.py --metadata data/raw/train/records.jsonl`
-  (스키마 검증, 이미지 존재 여부, 라벨 분포 리포트)
+  (스키마 검증, 이미지 존재 여부, 라벨 분포 리포트). 전처리 이후에는
+  `--processed-dir data/processed/train`을 추가하면 이미지 디코딩 성공 여부와
+  train/val page_url 누출 여부도 함께 검증한다.
 - EDA: [docs/02_eda.md](docs/02_eda.md), [notebooks/01_eda.ipynb](notebooks/01_eda.ipynb)
+- 전처리: `python scripts/preprocess_data.py --split train` (SVG 래스터화,
+  손상 이미지 복구, 확장자 정규화, page 단위 train/val 분할) —
+  [docs/03_preprocessing.md](docs/03_preprocessing.md) 참고
 
 ## 평가
 
@@ -116,7 +125,7 @@ pytest
 |---|---|---|
 | 1. 문제 정의 | 완료 | 위 "개요" 참고 |
 | 2. 데이터 분석(EDA) | 진행중 | [docs/02_eda.md](docs/02_eda.md) 1차 완료 |
-| 3. 전처리 | 미착수 | SVG 래스터화, 손상 이미지 처리, train/val 분할 예정 |
+| 3. 전처리 | 완료 | [docs/03_preprocessing.md](docs/03_preprocessing.md) — 이미지 정규화(SVG/AVIF/손상 PNG), 텍스트 패턴 피처, page 단위 train/val 분할 |
 | 4. 모델 선정 이유 | 미착수 | 후보군만 명시, 비교 전 |
 | 5. 실험 | 미착수 | 더미 배선 검증만 완료 |
 | 6. 성능 비교 | 미착수 | |

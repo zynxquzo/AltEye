@@ -1,13 +1,20 @@
-"""KoAltQ 원본 데이터 검증 스크립트 (재사용 가능).
+"""KoAltQ 원본/전처리 데이터 검증 스크립트 (재사용 가능).
 
 데이터가 갱신될 때마다(예: 대회 측 정정 배포) 다시 돌려서 아래를 확인한다:
 - 스키마(KoAltQRecord) 검증 통과/실패 건수, 실패 원인별 그룹화 + 샘플
 - 이미지 파일 실제 존재 여부 (경로만 있고 파일이 없는 레코드 탐지)
 - 라벨 7범주 분포 + 이진(적절/부적절) 분포
 
+`--processed-dir`를 주면(3단계 전처리 이후) 추가로 확인한다:
+- data/processed/<split>/images/의 모든 이미지가 실제로 Pillow로 열리는지
+- records_processed.jsonl의 split(train/val) 배정에 page_url 중복(누출)이
+  없는지
+
 사용 예:
     python scripts/validate_incoming_data.py --metadata data/raw/train/records.jsonl
     python scripts/validate_incoming_data.py --metadata data/raw/test/records.jsonl
+    python scripts/validate_incoming_data.py --metadata data/raw/train/records.jsonl \\
+        --processed-dir data/processed/train
 """
 
 from __future__ import annotations
@@ -107,12 +114,84 @@ def print_report(
         print("\n[라벨 분포] 라벨이 있는 레코드가 없음 (평가셋 등 라벨 미공개 데이터)")
 
 
+def validate_processed_images(images_dir: Path) -> tuple[int, list[str]]:
+    """전처리된 이미지 디렉터리의 모든 파일이 실제로 Pillow로 열리는지 확인."""
+    from PIL import Image
+
+    files = [p for p in images_dir.iterdir() if p.is_file()]
+    broken: list[str] = []
+    for p in files:
+        try:
+            im = Image.open(p)
+            im.load()
+        except Exception as e:  # noqa: BLE001
+            broken.append(f"{p.name}: {type(e).__name__} {e}")
+    return len(files), broken
+
+
+def validate_split_leakage(records_processed_path: Path) -> tuple[dict[str, int], list[str]]:
+    """records_processed.jsonl의 split(train/val) 배정에 page_url 중복이 없는지 확인."""
+    split_counts: collections.Counter[str] = collections.Counter()
+    pages_by_split: dict[str, set[str]] = collections.defaultdict(set)
+    with open(records_processed_path, encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if not line:
+                continue
+            rec = json.loads(line)
+            split = rec.get("split", "unassigned")
+            split_counts[split] += 1
+            page_url = rec.get("page_url")
+            if page_url and split in ("train", "val"):
+                pages_by_split[split].add(page_url)
+
+    overlap = pages_by_split.get("train", set()) & pages_by_split.get("val", set())
+    return dict(split_counts), sorted(overlap)
+
+
+def print_processed_report(processed_dir: Path, max_samples: int) -> bool:
+    """전처리 산출물 검증 리포트 출력. 문제가 있으면 False 반환."""
+    ok = True
+    print(f"\n=== 전처리 검증: {processed_dir} ===")
+
+    images_dir = processed_dir / "images"
+    if images_dir.exists():
+        total_images, broken = validate_processed_images(images_dir)
+        print(f"[이미지 디코딩 검증] {total_images}건 중 실패 {len(broken)}건")
+        for msg in broken[:max_samples]:
+            print(f"  - {msg}")
+        if broken:
+            ok = False
+    else:
+        print(f"[경고] 전처리 이미지 디렉터리 없음: {images_dir}", file=sys.stderr)
+
+    records_processed_path = processed_dir / "records_processed.jsonl"
+    if records_processed_path.exists():
+        split_counts, overlap_pages = validate_split_leakage(records_processed_path)
+        print(f"\n[split 배정 건수] {split_counts}")
+        if overlap_pages:
+            print(f"[page_url 누출] train/val에 걸친 페이지 {len(overlap_pages)}건 발견!")
+            for page in overlap_pages[:max_samples]:
+                print(f"  - {page}")
+            ok = False
+        else:
+            print("[page_url 누출] 없음 (train/val 페이지 중복 0건)")
+    else:
+        print(f"[경고] records_processed.jsonl 없음: {records_processed_path}", file=sys.stderr)
+
+    return ok
+
+
 def main() -> None:
-    parser = argparse.ArgumentParser(description="KoAltQ 원본 데이터 검증")
+    parser = argparse.ArgumentParser(description="KoAltQ 원본/전처리 데이터 검증")
     parser.add_argument("--metadata", required=True, help="records.jsonl 경로")
     parser.add_argument(
         "--images-dir",
         help="이미지 디렉터리 (기본값: metadata 파일과 같은 폴더의 images/)",
+    )
+    parser.add_argument(
+        "--processed-dir",
+        help="전처리 산출물 디렉터리(예: data/processed/train). 주어지면 추가 검증 수행.",
     )
     parser.add_argument("--max-samples", type=int, default=3, help="그룹별 표시할 샘플 수")
     args = parser.parse_args()
@@ -129,7 +208,11 @@ def main() -> None:
     total, ok_records, failures_by_reason, missing_images = validate_records(metadata_path, images_dir)
     print_report(metadata_path, total, ok_records, failures_by_reason, missing_images, args.max_samples)
 
-    if total - len(ok_records) > 0 or missing_images:
+    processed_ok = True
+    if args.processed_dir:
+        processed_ok = print_processed_report(Path(args.processed_dir), args.max_samples)
+
+    if total - len(ok_records) > 0 or missing_images or not processed_ok:
         sys.exit(1)
 
 

@@ -10,6 +10,12 @@ pydantic>=2.8
 pyyaml>=6.0
 tqdm>=4.66
 
+# --- 전처리 (SVG 래스터화) ---
+# cairosvg 대신 resvg-py 사용: cairosvg는 libcairo 네이티브 라이브러리가
+# 필요한데 Windows 로컬 개발 환경에 없어 즉시 실패함(2026-09-19 확인,
+# docs/03_preprocessing.md 참고). resvg-py는 self-contained prebuilt wheel.
+resvg-py>=0.5
+
 # --- 평가 지표 ---
 scikit-learn>=1.5
 

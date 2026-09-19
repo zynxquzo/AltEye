@@ -24,19 +24,23 @@
       ([notebooks/01_eda.ipynb](notebooks/01_eda.ipynb),
       [docs/02_eda.md](docs/02_eda.md))
 
-## 다음 할 일 (전처리 착수) — 2026-09-18 EDA에서 도출
+## 전처리 — 2026-09-19 완료 ([docs/03_preprocessing.md](docs/03_preprocessing.md))
 
-- [ ] SVG 이미지 74장 래스터화 파이프라인 추가 (Pillow가 못 여는 포맷,
-      `docs/02_eda.md` 3절)
-- [ ] 손상된 PNG 1장(`0f11b24fae2a3a05.png`) 처리 방침 결정: 스킵 vs
-      `image_url`로 재수집 시도
-- [ ] `scripts/validate_incoming_data.py`에 "파일은 있지만 열리지 않음"
-      체크 추가 (현재는 존재 여부만 검사)
-- [ ] train 2,400건 내 학습/검증(train/val) 분할 — 대회 측 train/test
-      분할과 동일하게 page_url·image_url 기준 누출 차단 원칙 적용
-- [ ] `HeuristicRoleClassifier`의 `kogl_marker=True → DECORATIVE` 규칙
-      재검토 (EDA 결과 kogl_marker는 라벨 분포와 상관관계가 없었음,
-      `docs/02_eda.md` 4절)
+- [x] SVG 이미지 74장 래스터화 파이프라인 추가 (resvg-py; cairosvg는 로컬
+      Windows에서 libcairo 부재로 실패해 대체 — 03_preprocessing.md 1-1절)
+- [x] 손상된 PNG 1장(`0f11b24fae2a3a05.png`) 처리: iCCP 청크 CRC 손상만
+      확인, 픽셀 데이터(IDAT) 손실 없음 → 해당 청크 제거 후 복구
+      (사용자 확인 완료, 03_preprocessing.md 1-2절)
+- [x] `scripts/validate_incoming_data.py`에 "파일은 있지만 열리지 않음"
+      체크 추가 (`--processed-dir` 옵션, 이미지 디코딩 검증 + split 누출 검증)
+- [x] train 2,400건 내 학습/검증(train/val) 분할 — page_url 단위
+      GroupShuffleSplit + 근사 stratify, 누출 0건 확인
+      (03_preprocessing.md 4절)
+- [x] `HeuristicRoleClassifier`의 `kogl_marker=True → DECORATIVE` 규칙
+      재검토 → ablation 결과 신호가 아닌 것으로 판단해 제거
+      (`scripts/ablation_role_classifier.py`, 03_preprocessing.md 3절)
+- [x] (추가 발견) `.jpg` 확장자인데 실제로는 AVIF인 레코드 4건 발견·정규화
+      (유튜브 썸네일, 03_preprocessing.md 1-4절)
 
 ## 리팩토링 후보 (지금 안 함, 나중에)
 
