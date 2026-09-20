@@ -24,8 +24,9 @@ alt가 달라진다. 즉 이미지 캡셔닝이 아니라 **(이미지, alt, 문
    입력해 7범주 중 하나를 최종 판정하고 판정 근거 1문장을 함께 생성한다.
    ([src/alteye/consistency](src/alteye/consistency))
 
-베이스 모델은 오픈소스 VLM(Qwen2-VL, InternVL 계열 등) 중 로컬 GGUF 서빙이
-가능한 모델을 우선 후보로 검토 중이며, 아직 확정되지 않았다.
+베이스 모델은 **Qwen2.5-VL-7B-Instruct**로 확정했다(Apache 2.0, T4 QLoRA
+가능, 로컬 GGUF/Ollama 서빙 가능 — 선정 근거는
+[docs/04_model_selection.md](docs/04_model_selection.md) 참고).
 
 ## 디렉토리 구조
 
@@ -126,8 +127,8 @@ pytest
 | 1. 문제 정의 | 완료 | 위 "개요" 참고 |
 | 2. 데이터 분석(EDA) | 진행중 | [docs/02_eda.md](docs/02_eda.md) 1차 완료 |
 | 3. 전처리 | 완료 | [docs/03_preprocessing.md](docs/03_preprocessing.md) — 이미지 정규화(SVG/AVIF/손상 PNG), 텍스트 패턴 피처, page 단위 train/val 분할 |
-| 4. 모델 선정 이유 | 미착수 | 후보군만 명시, 비교 전 |
-| 5. 실험 | 미착수 | 더미 배선 검증만 완료 |
+| 4. 모델 선정 이유 | 완료 | [docs/04_model_selection.md](docs/04_model_selection.md) — Qwen2.5-VL-7B-Instruct 확정(`configs/model.yaml`), VARCO-VISION-2.0-1.7B 비교 실험용 2순위 |
+| 5. 실험 | 미착수 | 더미 배선 검증만 완료, 제로샷 베이스라인 평가부터 시작(TODO.md) |
 | 6. 성능 비교 | 미착수 | |
 | 7. 오류 분석 | 미착수 | |
 | 8. 개선 | 미착수 | |

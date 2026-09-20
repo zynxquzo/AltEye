@@ -1,7 +1,9 @@
-# 베이스 VLM 설정 (자리 표시 - 모델 미선정)
-# 후보: Qwen2-VL-*, InternVL2-* 등 로컬 GGUF 서빙 가능한 오픈소스 VLM
-base_model: null            # 예: "Qwen/Qwen2-VL-7B-Instruct"
-quantization: null          # 예: "q4_k_m" (GGUF 변환 시)
-ollama_model_name: null     # 예: "alteye-qwen2vl"
+# 베이스 VLM 설정 (04_model_selection.md, 2026-09-20 확정)
+# 선정 근거: docs/04_model_selection.md 참고. T4(VRAM 16GB) QLoRA 제약 +
+# 한국어 instruction-following 우선 + Apache 2.0 라이선스로 Qwen2.5-VL-7B 채택.
+# 비교 실험용 2순위 후보: NCSOFT/VARCO-VISION-2.0-1.7B (한국어 특화, 연구용 라이선스)
+base_model: "Qwen/Qwen2.5-VL-7B-Instruct"
+quantization: "q4_k_m"      # GGUF 변환 시
+ollama_model_name: "alteye-qwen25vl"
 max_image_side: 768
 prompt_template_dir: "configs/prompts"

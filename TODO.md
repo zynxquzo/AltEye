@@ -48,19 +48,34 @@
       아니라 "링크의 표시 텍스트"로 확인됨, 2026-09-18). 지금은 데이터 도착
       직후 안정화가 우선이라 보류.
 
-## 모델링
+## 모델 선정 — 2026-09-20 완료 ([docs/04_model_selection.md](docs/04_model_selection.md))
 
-- [ ] 베이스 VLM 후보(Qwen2-VL, InternVL 등) 중 로컬 GGUF 서빙 가능
-      여부·라이선스·한국어 성능 비교 후 `configs/model.yaml` 확정
+- [x] Qwen2.5-VL-7B-Instruct(1순위) / VARCO-VISION-2.0-1.7B(2순위, 비교
+      실험용) 확정, 라이선스 검토 완료(제약 없음, VARCO는 연구용 한정)
+- [x] `configs/model.yaml`의 `base_model`/`ollama_model_name` 확정
+
+## 5단계: 실험 착수 (다음 작업)
+
+- [ ] 제로샷 베이스라인 평가: Qwen2.5-VL-7B-Instruct와
+      VARCO-VISION-2.0-1.7B 둘 다 `scripts/eval_zeroshot.py`로 val
+      520건(또는 별도 held-out)에 실행해 binary F1/macro-F1 산출,
+      `data/raw/docs/베이스라인_20260917.md`(macro-F1 0.513/이진 F1
+      0.687)와 비교
+- [ ] `configs/prompts/` 신설: 04_model_selection.md 2-3절 템플릿
+      실제 작성 — role 힌트/heading_path/패턴 플래그 포함 vs 미포함
+      버전으로 ablation
 - [ ] `HeuristicRoleClassifier`를 실 데이터로 검증 → 필요 시 학습 기반
       역할 분류기로 교체 (`src/alteye/role_classifier/`)
-- [ ] 역할별 판정 프롬프트 템플릿 작성 (`configs/prompts/` 신설)
-- [ ] `ConsistencyJudge` 구현체를 실제 VLM(HF 파이프라인 또는 API)으로
-      교체해 제로샷 베이스라인 점수 산출
-- [ ] `configs/qlora.yaml` 값 확정 후 Colab/Kaggle에서 QLoRA 파인튜닝
-      노트북 작성 (`notebooks/`)
+- [ ] `OllamaVLMJudge`(또는 HF 파이프라인 백엔드)를 실제로 구현해
+      `ConsistencyJudge` 더미(`RandomJudge`) 교체
+- [ ] `configs/qlora.yaml`의 `target_modules`를 Qwen2.5-VL 실제
+      아키텍처에 맞게 채운 뒤 Colab/Kaggle QLoRA 노트북 작성
+      (`notebooks/`)
 - [ ] 클래스 불균형 대응 적용: 업샘플링, class-weighted loss, macro-F1
-      기준 early stopping
+      기준 early stopping (03_preprocessing.md 5절 후보 중 선택)
+- [ ] 소형(1.7B) vs 중형(7B) 모델의 소수 클래스별 macro-F1 비교로
+      04_model_selection.md 2-2절 가설(작은 모델이 소수 클래스 신호에
+      더 민감한지) 검증
 - [ ] 파인튜닝 완료 후 GGUF 변환 + Ollama 등록, 로컬(비-GPU) 추론 재현
       확인
 
