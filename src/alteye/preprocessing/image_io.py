@@ -173,3 +173,14 @@ def process_image(record_id: str, src_path: Path, out_dir: Path) -> ProcessResul
             )
 
     return ProcessResult(record_id, "failed", None, fmt, "Pillow 디코딩 실패, 복구 불가")
+
+
+def resolve_processed_image_path(record_id: str, images_dir: Path) -> Path | None:
+    """전처리 산출물 디렉토리(`data/processed/<split>/images/`)에서
+    `record_id`에 해당하는 파일을 표준 확장자 무관하게 찾는다.
+
+    `process_image()`가 원본 확장자를 표준화(png/jpg/gif/bmp/webp/avif)해
+    저장하므로, 호출자는 실제 확장자를 미리 알 필요가 없다.
+    """
+    matches = sorted(images_dir.glob(f"{record_id}.*"))
+    return matches[0] if matches else None

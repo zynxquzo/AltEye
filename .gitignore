@@ -19,6 +19,11 @@ data/processed/*
 outputs/
 checkpoints/
 
+# 실험 산출물 중 대회 데이터(alt_text/이미지/라벨)가 그대로 담기는 예측
+# 덤프는 커밋하지 않는다. config.yaml/결과 요약(.md)만 추적한다.
+experiments/**/*.jsonl
+experiments/**/predictions/
+
 .ipynb_checkpoints/
 .DS_Store
 .vscode/

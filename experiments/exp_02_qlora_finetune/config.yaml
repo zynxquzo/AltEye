@@ -1,0 +1,40 @@
+exp_id: exp_02_qlora_finetune
+hypothesis: >
+  Qwen2.5-VL-7B-Instruct를 train 1,880건에 QLoRA로 파인튜닝하면 제로샷
+  (exp_00) 대비 macro-F1/이진 F1이 오를 것이다. 특히 파일명형/반복문자
+  패턴처럼 규칙으로 상당 부분 잡히는 유형(03_preprocessing.md 2-2절)
+  보다, 규칙만으로 안 잡히는 불충분형/장식오용형/무관형에서 개선폭이
+  더 클 것으로 기대한다(04_model_selection.md 2-1절: 이 과제는 순수
+  비전 성능보다 한국어 instruction-following이 중요).
+seed: 42
+config_ref: configs/qlora.yaml   # lora/quantization/training 하이퍼파라미터 전체
+base_model: Qwen/Qwen2.5-VL-7B-Instruct
+data:
+  train: data/processed/train/records_processed.jsonl (split=train) + data/raw/train/records.jsonl(문맥 필드)
+  val: data/processed/train/val_only.jsonl
+notebook: notebooks/02_qlora_finetune.ipynb
+execution_environment: >
+  Kaggle Notebook 무료 T4 GPU 전제(2026-09-20, Colab 대신 Kaggle로
+  확정 — README "로컬 실행 가이드" 3절, configs/qlora.yaml 주석은
+  Colab/Kaggle 둘 다 일반 원칙으로 언급). 이 리포지토리의 로컬 개발
+  환경은 CPU 전용이라(torch.cuda.is_available() == False, 2026-09-20
+  확인) 여기서는 실행할 수 없다 — 노트북을 Kaggle에 업로드해 사용자가
+  직접 실행해야 한다.
+resource_estimate:
+  # 실측이 아니라 T4(16GB) + Qwen2.5-VL-7B 4bit QLoRA + 유사 규모
+  # 데이터셋(수천 건, 짧은 출력)의 공개 사례를 근거로 한 추정치. 실제
+  # 소요 시간은 이미지 해상도·시퀀스 길이에 따라 크게 달라질 수 있다.
+  effective_batch_size: 8   # per_device=1 * grad_accum=8 (configs/qlora.yaml)
+  steps_per_epoch: "약 235 (train 1,880건 / effective batch 8)"
+  total_steps_3_epochs: "약 705"
+  estimated_wall_time: "1.5~4시간 (T4, step당 8~20초 가정 — 실측 전까지는 폭넓은 구간으로 취급)"
+  estimated_vram: "~10-13GB (4bit 기본 가중치 + LoRA 그래디언트 + 활성화, 이미지 해상도 768px 기준)"
+  disk: "베이스 모델 다운로드 ~16GB(fp16 원본) + LoRA 어댑터(수백MB)"
+  risk: >
+    Kaggle 세션은 최대 9~12시간 제한이 있고 GPU 할당량은 주당 30시간
+    이다. checkpoint를 epoch마다뿐 아니라 N step마다도 저장(아래
+    notebooks/02_qlora_finetune.ipynb 4절 TrainingArguments)해 중간에
+    끊겨도 /kaggle/working/checkpoints/에서 재개 가능하게 해야 한다.
+status: >
+  실행 보류 — 사용자 승인 대기 (요청사항 "주의" 항목). 노트북과 설정은
+  준비됐으나 실제 학습은 Kaggle에서 사용자가 직접 실행해야 한다.

@@ -54,25 +54,48 @@
       실험용) 확정, 라이선스 검토 완료(제약 없음, VARCO는 연구용 한정)
 - [x] `configs/model.yaml`의 `base_model`/`ollama_model_name` 확정
 
-## 5단계: 실험 착수 (다음 작업)
+## 5단계: 실험 (진행중, [docs/05_experiments.md](docs/05_experiments.md))
 
-- [ ] 제로샷 베이스라인 평가: Qwen2.5-VL-7B-Instruct와
-      VARCO-VISION-2.0-1.7B 둘 다 `scripts/eval_zeroshot.py`로 val
-      520건(또는 별도 held-out)에 실행해 binary F1/macro-F1 산출,
-      `data/raw/docs/베이스라인_20260917.md`(macro-F1 0.513/이진 F1
-      0.687)와 비교
-- [ ] `configs/prompts/` 신설: 04_model_selection.md 2-3절 템플릿
-      실제 작성 — role 힌트/heading_path/패턴 플래그 포함 vs 미포함
-      버전으로 ablation
+- [x] `configs/prompts/system_instructions.md` +
+      `src/alteye/consistency/prompts.py`: role 힌트/heading_path/
+      패턴 플래그 포함 프롬프트, `include_context` 토글로 ablation 지원
+- [x] `src/alteye/consistency/parsing.py`: 모델 응답 -> 라벨 파싱
+      (JSON 우선, 텍스트 스캔 폴백)
+- [x] `OllamaVLMJudge`(Qwen2.5-VL용) 실제 구현
+- [x] `HFVLMJudge`(신규, transformers 직접 로드) — VARCO-VISION-2.0용.
+      Ollama에 VARCO GGUF가 없어(2026-09-20 확인) 별도 백엔드로 구현
+- [x] `scripts/eval_zeroshot.py`에 `--backend hf`, `--processed-images-dir`,
+      `--no-context`, 레코드별 진행 상황 출력 추가
+- [x] `alteye.metrics.scoring.per_label_f1` 추가 (02_eda.md 1절 "라벨별
+      F1 항상 함께 보고" 요구사항 구현)
+- [x] 로컬 CPU 스모크 테스트로 파이프라인 검증: `qwen2.5vl:7b`(Ollama)
+      val 1건 실행, 353.6초 소요, 예측 라벨이 정답과 일치(`적절`) —
+      520건 전체는 CPU로 약 51시간 걸려 비현실적이라고 판단(사용자
+      확인, 2026-09-20)
+- [x] `HFVLMJudge`에 `load_in_4bit`(bitsandbytes) 추가, `eval_zeroshot.py`에
+      `--device`/`--load-in-4bit` 노출 — Kaggle GPU 실행용
+- [x] `notebooks/01_zeroshot_baseline.ipynb` 작성: exp_00(제로샷 전체
+      520건, Qwen2.5-VL-7B + VARCO-VISION-2.0-1.7B) + exp_01(문맥
+      ablation)을 Kaggle T4에서 실행하는 노트북. 10건 실측 → 예상 시간
+      재확인 → 전체 실행 순서로 구성
+- [x] 노트북 2종(01/02)을 Kaggle 환경 기준으로 조정: `/kaggle/working/`
+      경로, "Settings > Internet On" 안내, `/kaggle/input/` 데이터셋
+      전제, 세션 끝 "Save Version(Commit)" 안내 (2026-09-20)
+- [x] exp_02 체크포인트를 N step마다 `/kaggle/working/checkpoints/`에
+      저장하도록 `TrainingArguments` 구체화 (`notebooks/02_qlora_finetune.ipynb` 4절)
+- [x] Kaggle GPU 할당량(주당 30시간) 계획: exp_00/exp_02 세션 분리 권장
+      (`docs/05_experiments.md` 4절)
+- [ ] **Kaggle에서 노트북 실행**: `notebooks/01_zeroshot_baseline.ipynb`
+      (exp_00/exp_01) — 데이터셋 업로드 후 3절 10건 실측, 예상 시간 확인 후
+      4~5절 진행. `notebooks/02_qlora_finetune.ipynb`(exp_02/exp_03)는
+      **사용자 승인 필요**(리소스 추정치는
+      `experiments/exp_02_qlora_finetune/config.yaml` 참고)
+- [ ] Kaggle 실행 결과를 `experiments/exp_0{0,1,2,3}_*/results.md`에 기록
 - [ ] `HeuristicRoleClassifier`를 실 데이터로 검증 → 필요 시 학습 기반
       역할 분류기로 교체 (`src/alteye/role_classifier/`)
-- [ ] `OllamaVLMJudge`(또는 HF 파이프라인 백엔드)를 실제로 구현해
-      `ConsistencyJudge` 더미(`RandomJudge`) 교체
 - [ ] `configs/qlora.yaml`의 `target_modules`를 Qwen2.5-VL 실제
-      아키텍처에 맞게 채운 뒤 Colab/Kaggle QLoRA 노트북 작성
-      (`notebooks/`)
-- [ ] 클래스 불균형 대응 적용: 업샘플링, class-weighted loss, macro-F1
-      기준 early stopping (03_preprocessing.md 5절 후보 중 선택)
+      아키텍처에 맞게 채움 (`notebooks/02_qlora_finetune.ipynb`에 TODO로
+      표시됨)
 - [ ] 소형(1.7B) vs 중형(7B) 모델의 소수 클래스별 macro-F1 비교로
       04_model_selection.md 2-2절 가설(작은 모델이 소수 클래스 신호에
       더 민감한지) 검증
@@ -95,7 +118,7 @@
 | 2주차 | 09-22 ~ 09-28 | 데이터 수령·검증, EDA, 로더/스키마 확정 |
 | 3주차 | 09-29 ~ 10-05 | 역할 분류기 v1, 클래스 불균형 전략 확정 |
 | 4주차 | 10-06 ~ 10-12 | 베이스 VLM 선정, 제로샷 베이스라인 평가 |
-| 5주차 | 10-13 ~ 10-19 | QLoRA 파인튜닝 (Colab/Kaggle) |
+| 5주차 | 10-13 ~ 10-19 | QLoRA 파인튜닝 (Kaggle Notebook) |
 | 6주차 | 10-20 ~ 10-26 | GGUF 변환, Ollama 로컬 추론 검증, 반복 개선 |
 | 7주차 | 10-27 ~ 11-02 | 전체 평가, 에러 분석, 튜닝 마무리 |
 | 8주차 | 11-03 ~ 11-06 | 보고서 작성, 최종 제출, 버퍼 |

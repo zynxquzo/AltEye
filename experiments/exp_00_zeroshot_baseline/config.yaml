@@ -1,0 +1,64 @@
+exp_id: exp_00_zeroshot_baseline
+hypothesis: >
+  04_model_selection.md에서 확정한 두 후보(Qwen2.5-VL-7B-Instruct,
+  VARCO-VISION-2.0-1.7B)를 파인튜닝 없이 그대로 val set에 평가하면,
+  대회 측 제로샷 VLM 베이스라인(data/raw/docs/베이스라인_20260917.md,
+  macro-F1 0.513 / 이진 F1 0.687)과 비슷하거나 낮은 성능이 나올 것이다.
+  이 결과 자체가 두 모델 중 하나를 최종 후보에서 배제하는 근거로
+  쓰이지는 않는다(04_model_selection.md 3절 — 최종 선택은 파인튜닝 후
+  성능/리소스 기준으로 별도 판단).
+seed: 42
+data:
+  metadata: data/processed/train/val_only.jsonl  # scripts/make_val_subset.py로 생성 (gitignore 대상)
+  processed_images_dir: data/processed/train/images
+  raw_images_dir: data/raw/train/images
+  n_records: 520  # val 전체
+execution_environment: >
+  로컬(CPU-only)에서는 스모크 테스트(1건, 353.6초)까지만 실행했다
+  (results.md 참고). 520건 전체 정량 평가는 Kaggle Notebook T4 GPU에서
+  notebooks/01_zeroshot_baseline.ipynb로 실행한다(2026-09-20, Colab
+  대신 Kaggle로 확정) — GPU + 4bit 양자화(HFVLMJudge, load_in_4bit=true)
+  조합, exp_02와 같은 실행 환경 원칙.
+runs:
+  - run_id: qwen25vl_7b_zeroshot_smoke_local
+    backend: ollama
+    model: qwen2.5vl:7b
+    include_context: true
+    n_records: 1
+    where: local (CPU) — 파이프라인 검증용, 완료
+    command: >
+      python scripts/eval_zeroshot.py --backend ollama --model qwen2.5vl:7b
+      --metadata data/processed/train/val_smoke1.jsonl
+      --processed-images-dir data/processed/train/images
+      --raw-images-dir data/raw/train/images
+      --output data/processed/train/smoke1_predictions.jsonl
+  - run_id: qwen25vl_7b_zeroshot_full
+    backend: hf
+    model: Qwen/Qwen2.5-VL-7B-Instruct
+    include_context: true
+    n_records: 520
+    where: Kaggle GPU (notebooks/01_zeroshot_baseline.ipynb 4절)
+    command: >
+      python scripts/eval_zeroshot.py --backend hf --model Qwen/Qwen2.5-VL-7B-Instruct
+      --device cuda:0 --load-in-4bit
+      --metadata data/processed/train/val_only.jsonl
+      --processed-images-dir data/processed/train/images
+      --raw-images-dir data/raw/train/images
+      --output experiments/exp_00_zeroshot_baseline/predictions_qwen25vl.jsonl
+  - run_id: varco_vision_2_1_7b_zeroshot_full
+    backend: hf
+    model: NCSOFT/VARCO-VISION-2.0-1.7B
+    include_context: true
+    n_records: 520
+    where: Kaggle GPU (notebooks/01_zeroshot_baseline.ipynb 4절)
+    command: >
+      python scripts/eval_zeroshot.py --backend hf --model NCSOFT/VARCO-VISION-2.0-1.7B
+      --device cuda:0 --load-in-4bit
+      --metadata data/processed/train/val_only.jsonl
+      --processed-images-dir data/processed/train/images
+      --raw-images-dir data/raw/train/images
+      --output experiments/exp_00_zeroshot_baseline/predictions_varco.jsonl
+status: >
+  로컬 스모크 테스트 완료(파이프라인 검증, 정답 일치). 전체 520건은
+  Kaggle GPU 노트북으로 이관(사용자 확인, 2026-09-20) — 노트북 3절에서
+  10건 먼저 실측 후 예상 소요 시간을 보고하고 4절(전체 실행) 진행.

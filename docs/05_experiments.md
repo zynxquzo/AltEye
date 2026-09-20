@@ -1,0 +1,140 @@
+# 05. 실험
+
+**최종 수정일**: 2026-09-20
+**상태**: 진행중
+
+## 사용 범위 확인 (04_model_selection.md 각주 반영, 정정)
+
+VARCO-VISION-2.0(CC-BY-NC-4.0)은 비상업 목적이면 파인튜닝·배포(9단계
+데모 포함) 모두 허용된다(저작자표시 필수). 이 프로젝트는 비상업 대회·
+포트폴리오 목적이므로 "실험까지만 되고 서비스화 단계는 제외"라는 이전의
+구분은 근거가 없어 제거한다. 정확한 조항 요약과 출처는
+[docs/04_model_selection.md](04_model_selection.md)의 `[^varco-license]`
+각주를 참고하고, 이 문서에서는 재인용하지 않는다.
+
+**판단 기준(향후 상업 전환 시에만 적용)**: 이 프로젝트 결과물이 향후
+상업적 용도로 전환될 가능성이 생기면, 그 시점부터는 VARCO-VISION 대신
+Apache 2.0인 Qwen2.5-VL-7B-Instruct를 쓰는 쪽이 안전하다 — 비상업
+대회/포트폴리오로 남아 있는 한(현재 상태) 이 판단은 적용되지 않는다.
+
+## 실험 목록
+
+| exp_id | 가설 | 상태 |
+|---|---|---|
+| [exp_00_zeroshot_baseline](../experiments/exp_00_zeroshot_baseline/) | Qwen2.5-VL-7B/VARCO-VISION-2.0-1.7B 제로샷이 대회 베이스라인(macro-F1 0.513/이진 F1 0.687)과 비슷하거나 낮을 것 | 로컬 스모크 테스트(1건, 353.6초, 정답 일치) 완료 — 전체 520건은 Kaggle GPU(`notebooks/01_zeroshot_baseline.ipynb`)로 이관 |
+| [exp_01_context_ablation](../experiments/exp_01_context_ablation/) | heading_path/page_title 포함 시 무관형/불충분형 F1이 오를 것 | 실행 대기 (exp_00 Kaggle 실행 이후, 같은 노트북 5절 재사용) |
+| [exp_02_qlora_finetune](../experiments/exp_02_qlora_finetune/) | QLoRA 파인튜닝이 제로샷 대비 macro-F1/이진 F1을 올릴 것 | **실행 보류 — 사용자 승인 대기** (GPU 필요, Kaggle에서 실행) |
+| [exp_03_class_imbalance](../experiments/exp_03_class_imbalance/) | class-weighted loss가 소수 클래스 F1을 올릴 것 | 실행 대기 (exp_02 승인/완료 후) |
+
+모든 실험은 `alteye.metrics.scoring.competition_score()`로 채점해
+**binary F1 / macro F1(7class) / weighted score / 라벨별 F1**을 동일한
+형식으로 저장한다(02_eda.md 1절 "라벨별 F1을 항상 함께 보고" 요구사항을
+`per_label_f1`로 구현, `src/alteye/metrics/scoring.py`). 6단계(성능
+비교)에서 이 표를 그대로 누적한다.
+
+## 1. 구현한 것
+
+- **프롬프트**: `configs/prompts/system_instructions.md`(7범주 판정 기준을
+  `data/raw/docs/라벨링-가이드라인-v0.8.md` 원문에서 압축) +
+  `src/alteye/consistency/prompts.py:build_user_prompt()`. 04_model_selection.md
+  2-3절 설계대로 역할 분류기 힌트(`HeuristicRoleClassifier` 출력), 패턴
+  플래그(`has_filename_pattern`/`has_repeated_char_pattern`), heading_path
+  최상위 카테고리를 프롬프트에 주입한다. 모두 "참고용 힌트"로만 넣고
+  최종 판정은 모델이 직접 하게 한다 — 03_preprocessing.md에서 kogl_marker
+  하드 규칙이 역효과였던 사례를 반복하지 않기 위함.
+- **응답 파싱**: `src/alteye/consistency/parsing.py:parse_judge_response()`.
+  JSON 우선 파싱 → 실패 시 라벨 우선순위(가이드라인 3-2절: 파일명형 >
+  무관형 > 무의미형 > 장식오용형 > 중복형 > 불충분형) 순으로 텍스트
+  스캔 → 그래도 실패하면 불충분형(부적절 6유형 중 최빈值)을 기본값으로
+  반환. "적절"을 기본값으로 쓰지 않는 이유는 파싱 실패를 이진 F1에서
+  유리한 방향으로 슬쩍 넘기지 않기 위함.
+- **백엔드 2종, 동일 `ConsistencyJudge` 인터페이스**:
+  - `src/alteye/models/ollama_backend.py: OllamaVLMJudge` — Qwen2.5-VL용.
+    `configs/model.yaml`의 `ollama_model_name`(파인튜닝 완료 후 등록될
+    이름)과는 별도로, 제로샷 평가는 원본 `qwen2.5vl:7b`를 그대로 쓴다.
+  - `src/alteye/models/hf_backend.py: HFVLMJudge` — VARCO-VISION-2.0용.
+    Ollama 공식 라이브러리에 VARCO GGUF가 없어(`ollama.com/search?q=varco`,
+    2026-09-20 확인) transformers `AutoModelForImageTextToText`로 직접
+    로드한다.
+  - 둘 다 `images_dir`(3단계 전처리 산출물, 표준화된 확장자)을 우선
+    쓰고 없으면 `raw_images_dir`로 폴백한다
+    (`image_io.resolve_processed_image_path` 신규 추가).
+- **`scripts/eval_zeroshot.py`**: `--backend {dummy,ollama,hf}`,
+  `--processed-images-dir`/`--raw-images-dir`, `--no-context`(exp_01용)
+  플래그 추가.
+- **`scripts/make_val_subset.py`**(신규): 3단계 산출물의 `split=val`
+  배정을 이용해 원본 `data/raw/train/records.jsonl`(문맥 필드 전체
+  포함)에서 val 레코드만 추려낸다 — `records_processed.jsonl`에는
+  프롬프트에 필요한 page_title/context_text/heading_path/link_dest가
+  없어(03_preprocessing.md `build_processed_record`) 원본을 그대로
+  필터링하는 방식을 썼다.
+
+## 2. 실행 환경 제약 (실측으로 확인한 것)
+
+- 로컬 개발 환경은 **CPU 전용**이다(`torch.cuda.is_available() ==
+  False`, 2026-09-20 확인). QLoRA 파인튜닝(exp_02/exp_03)은 애초
+  로컬에서 불가능하고 GPU가 필요하다는 프로젝트 원칙(README,
+  `configs/qlora.yaml` 주석)과 일치한다. 실행 플랫폼은 Kaggle
+  Notebook으로 확정했다(2026-09-20, 사용자 결정 — 세션당 GPU 무료
+  제공 + 주당 30시간 할당량).
+- **제로샷 평가도 로컬 CPU로는 비현실적임을 실측으로 확인했다.**
+  `qwen2.5vl:7b`(Ollama, 6.0GB)를 다운로드해 val 1건을 전체 파이프라인
+  (프롬프트 조립+이미지+모델 호출+파싱+채점)으로 실행한 결과 353.6초가
+  걸렸다(모델은 이미 로드된 상태, 순수 추론 시간). 예측 라벨은 정답과
+  일치해 코드 경로 자체는 정상임을 확인했지만, 520건 전체면 약
+  51시간이 걸려 로컬에서는 진행하지 않기로 했다(사용자 확인,
+  2026-09-20). 상세: `experiments/exp_00_zeroshot_baseline/results.md`.
+- **결정**: 전체 520건 정량 평가(exp_00/exp_01)는 exp_02(QLoRA)와
+  동일하게 Kaggle Notebook T4 GPU에서 `notebooks/01_zeroshot_baseline.ipynb`로
+  실행한다. 이 노트북은 `HFVLMJudge`(transformers, `--load-in-4bit`)를
+  GPU에서 쓰고, Qwen2.5-VL-7B와 VARCO-VISION-2.0-1.7B 둘 다 같은
+  방식으로 돌린다(VARCO는 애초 Ollama GGUF가 없어 HF 백엔드가
+  유일한 경로였으므로 일관성도 좋아졌다).
+- 로컬 CPU는 앞으로도 **파이프라인 배선 검증용 소규모 스모크 테스트**
+  용도로만 쓴다 — 코드가 도는지 확인하는 용도지, 정량 결과 산출용이
+  아니다.
+
+## 3. Kaggle 실행 전 보고할 것 (노트북 2절/3절)
+
+`notebooks/01_zeroshot_baseline.ipynb`는 로컬 CPU 실측치(353.6초/건)를
+GPU 배속 추정(10~20배, 실측 아님)으로 환산해 미리 적어 뒀다:
+
+| 가정 배속 | Qwen2.5-VL-7B 건당 | 520건 총 시간 |
+|---|---|---|
+| 10배(보수적) | 35.4초 | 약 5.1시간 |
+| 20배(낙관적) | 17.7초 | 약 2.6시간 |
+
+노트북 3절에서 실제로 10건을 먼저 돌려 이 추정을 실측으로 교체한 뒤,
+4절(전체 520건)을 실행하기 전에 실측 기반 예상 시간을 다시 보고한다.
+VARCO-VISION-2.0-1.7B는 파라미터가 1/4 수준이라 대략 그 절반 이하로
+예상하지만 이 역시 실측 전까지는 추정치다.
+
+## 4. Kaggle GPU 할당량 계획 (주당 30시간, 세션당 최대 9~12시간)
+
+두 실험의 예상 소요 시간을 합치면(exp_00 약 2.6~5.1시간 + exp_02 약
+1.5~4시간) 세션 하나(9~12시간)에 이론적으로는 다 들어가지만, 다음
+이유로 **별도 세션으로 나누는 쪽을 권장**한다:
+
+- exp_00(제로샷)은 exp_02(파인튜닝)의 **비교 기준선**이다. exp_02
+  결과를 exp_00과 비교하려면 exp_00이 먼저 끝나 있어야 하므로 순서상
+  자연히 분리된다 — 같은 세션에 우겨넣어 병렬로 돌릴 이유가 없다.
+- 두 실험을 한 세션에 연달아 넣으면, 앞쪽(exp_00)이 추정보다 길어질
+  경우(실측 전까지는 2.6~5.1시간 구간 자체가 넓다) 뒤쪽(exp_02)이
+  세션 제한에 밀려 중간에 끊길 위험이 커진다. 분리하면 각 실험이
+  자기 세션의 제한 시간을 온전히 쓸 수 있다.
+- **권장 순서**: 1) exp_00(제로샷, Qwen2.5-VL-7B + VARCO-VISION-2.0-1.7B)
+  세션 → 결과 확인 → 2) exp_02(QLoRA) 세션 → 3) 필요 시 exp_01(문맥
+  ablation, exp_00과 같은 노트북 5절)과 exp_03(클래스 불균형, exp_02
+  결과 나온 뒤)을 각각 별도 세션으로. 총 4세션 내외, 세션당 실제 사용
+  시간 합계는 30시간 할당량 안에 넉넉히 들어올 것으로 추정(위 추정치
+  합 약 10~15시간 + exp_01/exp_03 재실행분).
+- 세션 하나가 끝날 때마다 반드시 **Save Version(Commit)**을 해야
+  `/kaggle/working/`의 결과가 남는다(6절 참고) — 이걸 잊으면 세션
+  종료 시 산출물이 날아간다.
+
+## 5. 다음 업데이트에서 채울 것
+
+- Kaggle 10건 실측 → 전체 520건 예상 시간 재확인 → 사용자 보고 → 전체
+  실행 → 결과표(binary F1/macro F1/라벨별 F1) `results.md`에 기록
+- exp_01(문맥 ablation, 같은 노트북 5절), exp_02(QLoRA, 사용자 승인
+  필요), exp_03(클래스 불균형) 순서대로 동일한 방식으로 진행

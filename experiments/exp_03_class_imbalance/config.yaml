@@ -1,0 +1,27 @@
+exp_id: exp_03_class_imbalance
+hypothesis: >
+  class-weighted loss를 켠 QLoRA 파인튜닝(exp_02)이 미적용 대비 소수
+  클래스(무의미형 22건/전체 0.9%, 파일명형 26건, 장식오용형 26건 —
+  02_eda.md 1절) F1을 끌어올리고, 그 결과 macro-F1이 오를 것이다.
+  단 소수 클래스 val 표본이 매우 적어(무의미형 val 7건,
+  03_preprocessing.md 4-3절) 노이즈가 클 수 있으므로 단일 seed 비교가
+  아니라 결과 해석 시 이 한계를 함께 기록한다.
+seed: 42
+depends_on: exp_02_qlora_finetune   # 동일 베이스 학습 설정, class_weighted_loss만 토글
+variants:
+  - variant_id: class_weight_off
+    config_override: {training: {class_weighted_loss: false}}
+  - variant_id: class_weight_on
+    config_override: {training: {class_weighted_loss: true}}   # configs/qlora.yaml 기본값
+focal_loss_note: >
+  03_preprocessing.md 5절 후보 중 focal loss는 이번 1차 비교에서 제외.
+  class weight보다 구현 복잡도가 높고(감마·알파 튜닝 필요), 데이터 규모
+  (train 1,880건)에서 두 가지를 동시에 비교하면 어느 변화가 기여했는지
+  분리하기 어렵다(가설-실험 1:1 원칙). class weight 결과를 보고 필요 시
+  후속 실험(exp_04)으로 돌린다.
+metric_focus:
+  - macro_f1_7class
+  - per_label_f1.무의미형
+  - per_label_f1.파일명형
+  - per_label_f1.장식오용형
+status: 실행 대기 (exp_02 완료 후 진행, exp_02와 동일하게 Kaggle GPU 필요 + 사용자 승인 필요)

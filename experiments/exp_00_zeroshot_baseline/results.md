@@ -1,0 +1,50 @@
+# exp_00_zeroshot_baseline — 결과
+
+설정: [config.yaml](config.yaml)
+
+## 파이프라인 검증 완료 (로컬 CPU 스모크 테스트, 2026-09-20)
+
+로컬(CPU-only, `torch.cuda.is_available() == False`) 환경에서
+`qwen2.5vl:7b`(Ollama)로 val 레코드 1건을 전체 파이프라인(이미지 로드 →
+프롬프트 조립 → 모델 호출 → JSON 파싱 → 정답과 채점)으로 끝까지 돌려
+정상 동작을 확인했다.
+
+| 항목 | 값 |
+|---|---|
+| 레코드 | `r675cde5c1e` (대덕구청 재정·세무포털, alt="예산·재정") |
+| 예측 라벨 | 적절 |
+| 정답 라벨 | 적절 (일치) |
+| 소요 시간 | 353.6초 (모델 로드 4.7초는 별도 워밍업 호출에서 이미 완료된 상태, 순수 추론 시간) |
+| 커맨드 | `python scripts/eval_zeroshot.py --backend ollama --model qwen2.5vl:7b --metadata data/processed/train/val_smoke1.jsonl --processed-images-dir data/processed/train/images --raw-images-dir data/raw/train/images --output ...` |
+
+**결론**: 프롬프트 조립(`build_user_prompt`), Ollama 백엔드(`OllamaVLMJudge`),
+JSON 응답 파싱(`parse_judge_response`), 채점(`competition_score`)까지
+end-to-end로 정확한 라벨을 냈다 — 코드 경로 자체는 정상. 다만 1건에
+353.6초가 걸려 520건 전체를 로컬 CPU로 실행하면 약 51시간(353.6×520/3600)이
+걸리는 것으로 추산되어 비현실적이다.
+
+**결정(2026-09-20, 사용자 확인)**: 로컬 실행은 이 스모크 테스트로 마무리
+하고, 전체 520건 정량 평가는 exp_02(QLoRA)와 동일하게 **Kaggle Notebook**
+GPU(`notebooks/01_zeroshot_baseline.ipynb`)로 이관한다(2026-09-20,
+Colab 대신 Kaggle로 확정). 노트북은 같은 백엔드 인터페이스
+(`HFVLMJudge`, GPU + 4bit 양자화)를 재사용하며, 실행 전 리소스/시간
+추정치를 노트북 2절에 기록했고 사용자에게 보고한다.
+
+## 결과 표 (Kaggle 실행 후 채움)
+
+| 모델 | binary F1 | macro F1(7class) | weighted score | 비고 |
+|---|---|---|---|---|
+| 대회 베이스라인(제로샷 VLM, 참고용) | 0.687 | 0.513 | - | `data/raw/docs/베이스라인_20260917.md` |
+| Qwen2.5-VL-7B-Instruct (제로샷) | - | - | - | Kaggle 실행 대기 (`notebooks/01_zeroshot_baseline.ipynb` 4절) |
+| VARCO-VISION-2.0-1.7B (제로샷) | - | - | - | Kaggle 실행 대기 (동 노트북) |
+
+## Kaggle 실행 리소스 추정 (실측 아님 — 로컬 CPU 1건 353.6초를 GPU 배속으로 환산)
+
+| 가정 배속 | Qwen2.5-VL-7B 건당 예상 | 520건 예상 총 시간 |
+|---|---|---|
+| 10배 (보수적) | 35.4초 | 약 5.1시간 |
+| 20배 (낙관적) | 17.7초 | 약 2.6시간 |
+
+VARCO-VISION-2.0-1.7B는 파라미터가 1/4 수준이라 위 추정치의 대략
+1/2~1/4로 예상(실측 필요). 노트북 3절에서 10건 먼저 실측한 뒤 4절
+전체 실행 여부/예상 시간을 다시 보고한다.

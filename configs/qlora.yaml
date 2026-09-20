@@ -1,10 +1,24 @@
-# QLoRA 파인튜닝 설정 (자리 표시 - 데이터/모델 확정 후 값 채움)
-# 실행 환경: Colab/Kaggle 무료 T4 (별도 유료 GPU 서버 사용 안 함)
+# QLoRA 파인튜닝 설정 (04_model_selection.md에서 base_model 확정,
+# target_modules는 이 개정에서 채움 — 데이터/배치 관련 값은 여전히
+# 실측 전 추정치이니 05_experiments.md exp_02 실행 후 조정)
+# 실행 환경: Kaggle Notebook 무료 T4 (2026-09-20 확정, 별도 유료 GPU 서버 사용 안 함)
 lora:
   r: 16
   alpha: 32
   dropout: 0.05
-  target_modules: null       # 모델 선정 후 확인 (예: ["q_proj", "v_proj"])
+  # Qwen2.5-VL의 언어 디코더는 Qwen2.5 LLM 아키텍처를 그대로 쓴다(비전
+  # 인코더/커넥터는 LoRA 대상에서 제외 — 소량 데이터로 비전 백본까지
+  # 흔들면 과적합 위험이 커진다는 04_model_selection.md 2-2절 판단과
+  # 일치). Qwen2/Qwen2.5 계열 공개 QLoRA 예제에서 표준적으로 쓰는
+  # attention + MLP 투영 전체를 대상으로 한다.
+  target_modules:
+    - "q_proj"
+    - "k_proj"
+    - "v_proj"
+    - "o_proj"
+    - "gate_proj"
+    - "up_proj"
+    - "down_proj"
 
 quantization:
   load_in_4bit: true
@@ -21,6 +35,13 @@ training:
   greater_is_better: true
   class_weighted_loss: true   # 클래스 불균형 대응
   seed: 42
+  # Kaggle 세션 중단 대비 체크포인트(exp_02_qlora_finetune/config.yaml
+  # resource_estimate.risk 참고). epoch 끝뿐 아니라 step 단위로도 저장해,
+  # 세션이 epoch 중간에 끊겨도 최근 체크포인트에서 재개할 수 있게 한다.
+  save_strategy: "steps"
+  save_steps: 50              # 3 epoch 총 약 705 step 기준, 약 14회 저장
+  save_total_limit: 3         # 디스크 절약: 최근 3개만 보관
+  output_dir: "/kaggle/working/checkpoints"  # Kaggle 실행 시 경로. 로컬/Colab이면 notebooks/02에서 오버라이드
 
 data:
   train_split: 0.8

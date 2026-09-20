@@ -1,0 +1,34 @@
+exp_id: exp_01_context_ablation
+hypothesis: >
+  프롬프트에 heading_path 최상위 카테고리와 page_title을 포함하면
+  (04_model_selection.md 2-3절, 03_preprocessing.md 2-3절: heading_path
+  없는 레코드의 부적절 비율이 62.7%로 전체 평균의 거의 2배) 무관형/
+  불충분형 판별력(해당 라벨의 F1)이 미포함 대비 오를 것이다. in_link/
+  link_dest/context_text는 두 조건 모두에 항상 포함하므로(consistency/
+  prompts.py build_user_prompt), 이 실험의 유일한 변수는 heading_path
+  최상위 카테고리 + page_title 포함 여부다.
+seed: 42
+base_run: exp_00_zeroshot_baseline#qwen25vl_7b_zeroshot_full  # exp_00과 같은 모델/데이터, 프롬프트만 다름
+execution_environment: Kaggle GPU (notebooks/01_zeroshot_baseline.ipynb 5절) — exp_00과 동일 이유(로컬 CPU 비현실적, Colab 대신 Kaggle로 확정)
+data:
+  metadata: data/processed/train/val_only.jsonl
+  processed_images_dir: data/processed/train/images
+  raw_images_dir: data/raw/train/images
+runs:
+  - run_id: qwen25vl_with_context
+    include_context: true
+    note: exp_00_zeroshot_baseline#qwen25vl_7b_zeroshot_full과 동일 실행 (재사용)
+  - run_id: qwen25vl_no_context
+    include_context: false
+    command: >
+      python scripts/eval_zeroshot.py --backend hf --model Qwen/Qwen2.5-VL-7B-Instruct
+      --device cuda:0 --load-in-4bit --no-context
+      --metadata data/processed/train/val_only.jsonl
+      --processed-images-dir data/processed/train/images
+      --raw-images-dir data/raw/train/images
+      --output experiments/exp_01_context_ablation/predictions_no_context.jsonl
+metric_focus:
+  - macro_f1_7class
+  - per_label_f1.무관형
+  - per_label_f1.불충분형
+status: 실행 대기 (exp_00의 Kaggle 전체 실행 이후 진행, 같은 노트북 5절 재사용)

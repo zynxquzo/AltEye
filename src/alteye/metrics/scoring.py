@@ -39,13 +39,27 @@ def macro_f1_7class(y_true: list[AltLabel], y_pred: list[AltLabel]) -> float:
     )
 
 
+def per_label_f1(y_true: list[AltLabel], y_pred: list[AltLabel]) -> dict[str, float]:
+    """라벨별 F1 (02_eda.md 1절: "소수 클래스 붕괴를 조기에 감지"하기 위해
+    macro-F1 하나로 뭉개지 않고 항상 함께 보고한다)."""
+    labels = [label.value for label in AltLabel]
+    scores = f1_score(
+        [label.value for label in y_true],
+        [label.value for label in y_pred],
+        labels=labels,
+        average=None,
+        zero_division=0,
+    )
+    return dict(zip(labels, (float(s) for s in scores)))
+
+
 def competition_score(
     y_true: list[AltLabel],
     y_pred: list[AltLabel],
     binary_weight: float = 0.5,
     macro_weight: float = 0.5,
-) -> dict[str, float]:
-    """이진 F1과 7범주 macro-F1의 가중 합산 점수.
+) -> dict[str, float | dict[str, float]]:
+    """이진 F1과 7범주 macro-F1의 가중 합산 점수 + 라벨별 F1.
 
     가중치는 자리 표시 값이며, 공식 규정 발표 후 갱신 필요.
     """
@@ -55,4 +69,5 @@ def competition_score(
         "binary_f1": b_f1,
         "macro_f1_7class": m_f1,
         "weighted_score": binary_weight * b_f1 + macro_weight * m_f1,
+        "per_label_f1": per_label_f1(y_true, y_pred),
     }
