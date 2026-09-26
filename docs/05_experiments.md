@@ -162,6 +162,25 @@ CSV 첫 줄에서 실패한 것이다. 로컬에서 커밋 버전으로 같은 �
    `/kaggle/working/processed/`는 옛 코드로 만들어졌을 수 있으므로 `preprocess_data.py`
    셀(1-2절)도 다시 돌리고 md5 일치를 확인한다.
 
+## 2-4. Kaggle `eval_zeroshot.py` `No module named 'ollama'` (2026-09-26)
+
+**증상**: 3절 10건 스모크에서 `--backend hf`로 실행했는데
+`alteye.models.ollama_backend`의 `import ollama`에서 `ModuleNotFoundError`가 났다.
+
+**원인**: `alteye/models/__init__.py`와 `eval_zeroshot.py`가 dummy/hf/ollama 백엔드를
+**모두 top-level에서 import**했다. 그래서 선택한 백엔드와 상관없이 `ollama` 패키지가
+필요했다. 로컬에는 ollama가 설치돼 있어 드러나지 않았고, Kaggle에는 없다.
+
+**조치**: 백엔드는 선택된 것만 import한다.
+- `eval_zeroshot.py`: `build_judge()`의 각 분기 안에서 해당 백엔드를 import한다.
+- `alteye.models`: `RandomJudge`만 바로 import하고, `HFVLMJudge`/`OllamaVLMJudge`는
+  모듈 `__getattr__`로 접근할 때 import한다(기존 `from alteye.models import X` 호환).
+- **대안**: Kaggle pip 목록에 `ollama`를 추가하는 방법도 있었다. 하지만 쓰지 않는
+  의존성을 설치하는 것이고, 다음에 다른 백엔드 의존성이 없을 때 같은 문제가 반복된다.
+  그래서 import 구조를 고쳤다.
+- **검증**: `sys.modules["ollama"] = None`으로 미설치 상태를 흉내 낸 뒤
+  `alteye.models`·`hf_backend` import와 `--backend dummy` 평가가 통과하는지 확인했다.
+
 ## 3. Kaggle 실행 전 보고할 것 (노트북 2절/3절)
 
 `notebooks/01_zeroshot_baseline.ipynb`는 로컬 CPU 실측치(353.6초/건)를

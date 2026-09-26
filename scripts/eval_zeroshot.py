@@ -23,8 +23,6 @@ from alteye.consistency.base import ConsistencyJudge
 from alteye.data.loader import KoAltQDataset
 from alteye.metrics.scoring import competition_score
 from alteye.models.dummy import RandomJudge
-from alteye.models.hf_backend import HFVLMJudge
-from alteye.models.ollama_backend import OllamaVLMJudge
 from alteye.role_classifier.heuristic import HeuristicRoleClassifier
 
 
@@ -34,6 +32,10 @@ def build_judge(args: argparse.Namespace) -> ConsistencyJudge:
     if args.backend == "ollama":
         if not args.model:
             sys.exit("--backend ollama 사용 시 --model 필수")
+        # 백엔드 의존성(ollama / torch+transformers)은 선택된 것만 import한다.
+        # Kaggle에는 ollama 패키지가 없어 전부 top-level import하면 hf 실행도 실패한다.
+        from alteye.models.ollama_backend import OllamaVLMJudge
+
         return OllamaVLMJudge(
             model_name=args.model,
             host=args.host,
@@ -45,6 +47,8 @@ def build_judge(args: argparse.Namespace) -> ConsistencyJudge:
         if not args.model:
             sys.exit("--backend hf 사용 시 --model 필수 (예: NCSOFT/VARCO-VISION-2.0-1.7B)")
         import torch
+
+        from alteye.models.hf_backend import HFVLMJudge
 
         return HFVLMJudge(
             model_name=args.model,
