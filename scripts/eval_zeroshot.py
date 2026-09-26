@@ -66,6 +66,8 @@ def build_judge(args: argparse.Namespace) -> ConsistencyJudge:
             dtype=torch.float16 if args.device.startswith("cuda") else torch.float32,
             load_in_4bit=args.load_in_4bit,
             max_image_side=args.max_image_side or None,
+            raw_response_log=args.raw_response_log,
+            debug_image_dir=args.debug_image_dir,
         )
     raise ValueError(f"알 수 없는 backend: {args.backend}")
 
@@ -138,6 +140,23 @@ def main() -> None:
         help="hf backend 전용: 이미지 긴 변 상한(px, 종횡비 보존). configs/model.yaml "
         "max_image_side와 같은 값. 0이면 제한 없음(T4에서 대형 이미지 OOM 위험)",
     )
+    parser.add_argument(
+        "--raw-response-log",
+        help="hf backend 전용: 모델의 원본 응답 텍스트를 record_id별로 JSONL에 남긴다"
+        "(파싱 결과가 아니라 실제로 모델이 뭐라고 답했는지 확인용, 디버깅 목적)",
+    )
+    parser.add_argument(
+        "--debug-image-dir",
+        help="hf backend 전용: 리사이즈 후 실제로 모델에 들어가는 이미지를 이 디렉토리에 저장"
+        "(눈으로 직접 확인용, 디버깅 목적. OOM 재시도 이미지는 _retry<px> 접미사)",
+    )
+    parser.add_argument(
+        "--reload-every",
+        type=int,
+        default=0,
+        help="hf+cuda backend 전용: N건마다 모델을 메모리에서 내렸다가 새로 로드해 "
+        "CUDA 예약 메모리 파편화를 원점으로 되돌린다. 0이면 비활성화(기본값)",
+    )
     parser.add_argument("--n-dummy", type=int, default=20, help="더미 데이터 개수")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument(
@@ -192,11 +211,27 @@ def main() -> None:
             )
         else:
             out_file = None
+        processed_since_reload = 0
         try:
             for (i, record), role in zip(todo, roles):
+                if (
+                    args.reload_every > 0
+                    and processed_since_reload >= args.reload_every
+                    and args.backend == "hf"
+                    and args.device.startswith("cuda")
+                ):
+                    print(
+                        f"[RELOAD] {processed_since_reload}건 처리, 모델을 내렸다가 다시 로드합니다",
+                        file=sys.stderr,
+                    )
+                    judge.close()
+                    judge = build_judge(args)
+                    processed_since_reload = 0
+
                 t0 = time.monotonic()
                 result = judge.judge(record, role)
                 elapsed = time.monotonic() - t0
+                processed_since_reload += 1
                 predictions[record.record_id] = result.label
                 print(
                     f"[{i}/{len(records)}] {record.record_id} -> {result.label.value} "

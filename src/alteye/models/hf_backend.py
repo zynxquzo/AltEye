@@ -33,6 +33,7 @@ Colab/Kaggle GPU에서 돌린다. 로컬 CPU는 소규모 스모크 테스트로
 from __future__ import annotations
 
 import gc
+import json
 import sys
 from pathlib import Path
 
@@ -59,12 +60,26 @@ class HFVLMJudge(ConsistencyJudge):
         max_new_tokens: int = 200,
         load_in_4bit: bool = False,
         max_image_side: int | None = 768,
+        raw_response_log: Path | str | None = None,
+        debug_image_dir: Path | str | None = None,
     ):
         self.model_name = model_name
         self.images_dir = Path(images_dir) if images_dir else None
         self.raw_images_dir = Path(raw_images_dir) if raw_images_dir else None
         self.include_context = include_context
         self.device = device
+        # 원본 모델 응답 텍스트를 그대로 남긴다 — parse_judge_response가 JSON
+        # 파싱에 실패해 텍스트 스캔/기본값으로 넘어갈 때, 실제로 모델이 뭐라고
+        # 답했는지(예: 시스템 프롬프트를 그대로 반복하는지) 사후 확인하기 위함.
+        # 2026-09-26: val 52건이 전부 "무의미형"으로 나온 사고 조사용으로 추가.
+        self.raw_response_log = Path(raw_response_log) if raw_response_log else None
+        if self.raw_response_log is not None:
+            self.raw_response_log.parent.mkdir(parents=True, exist_ok=True)
+        # 리사이즈 후 실제 모델에 들어가는 이미지를 파일로 남긴다 — 종횡비/해상도가
+        # 의도대로인지, 이미지가 깨지거나 빈 화면이 아닌지 눈으로 확인하기 위함.
+        self.debug_image_dir = Path(debug_image_dir) if debug_image_dir else None
+        if self.debug_image_dir is not None:
+            self.debug_image_dir.mkdir(parents=True, exist_ok=True)
         # 200이면 JSON({"label", "rationale"} 1문장) 응답에 충분하다. KV 캐시는
         # 토큰당 약 56KB(Qwen2.5-7B: 28층 x KV헤드 4 x 128차원 x K/V x fp16)라
         # 200토큰이어도 약 11MB다. 비전 토큰 수천 개에 비하면 무시할 수준이라
@@ -117,7 +132,22 @@ class HFVLMJudge(ConsistencyJudge):
         """레코드 사이에 이전 입력/출력 텐서가 남아 VRAM이 누적되지 않게 한다."""
         gc.collect()
         if torch.cuda.is_available():
+            torch.cuda.synchronize()
             torch.cuda.empty_cache()
+
+    def close(self) -> None:
+        """모델/프로세서를 메모리에서 내린다.
+
+        `judge()`가 지역 변수만 쓰고 인스턴스에 텐서를 남기지 않아 레코드
+        사이 누수는 없지만(리뷰 완료, 2026-09-26), CUDA 캐싱 할당자는
+        레코드마다 다른 이미지 크기(가변 비전 토큰 수)로 인해 예약(reserved)
+        메모리가 점점 파편화될 수 있다. 대량 실행에서는 eval_zeroshot.py가
+        N건마다 이 메서드로 모델을 내렸다가 다시 로드해(`--reload-every`)
+        예약 메모리를 원점으로 되돌린다.
+        """
+        del self._model
+        del self._processor
+        self._free_memory()
 
     def _generate(self, image: Image.Image, user_prompt: str) -> str:
         messages = [
@@ -141,12 +171,28 @@ class HFVLMJudge(ConsistencyJudge):
         generated = output_ids[:, inputs["input_ids"].shape[1] :]
         return self._processor.batch_decode(generated, skip_special_tokens=True)[0]
 
+    def _debug_save_image(self, record_id: str, image: Image.Image) -> None:
+        if self.debug_image_dir is None:
+            return
+        try:
+            image.save(self.debug_image_dir / f"{record_id}.png")
+        except Exception as e:  # noqa: BLE001 - 디버그 편의 기능이 판정을 막으면 안 됨
+            print(f"[DEBUG] {record_id}: 디버그 이미지 저장 실패: {e}", file=sys.stderr)
+
+    def _log_raw_response(self, record_id: str, text: str) -> None:
+        if self.raw_response_log is None:
+            return
+        with open(self.raw_response_log, "a", encoding="utf-8") as f:
+            f.write(json.dumps({"record_id": record_id, "raw_text": text}, ensure_ascii=False) + "\n")
+
     def judge(self, record: KoAltQRecord, role) -> JudgeResult:
         image_path = self._resolve_image(record)
         user_prompt = build_user_prompt(record, role, include_context=self.include_context)
+        image = self._load_image(image_path, self.max_image_side)
+        self._debug_save_image(record.record_id, image)
         text = None
         try:
-            text = self._generate(self._load_image(image_path, self.max_image_side), user_prompt)
+            text = self._generate(image, user_prompt)
         except torch.OutOfMemoryError:
             # 리사이즈 후에도 OOM이면(긴 문맥, 다른 프로세스의 VRAM 점유 등) 아래에서
             # 한 번만 절반 크기로 재시도한다. 재시도는 except 블록 밖에서 한다.
@@ -159,10 +205,13 @@ class HFVLMJudge(ConsistencyJudge):
         if text is None:
             half = max((self.max_image_side or max(Image.open(image_path).size)) // 2, 28)
             print(f"[OOM] {record.record_id}: 긴 변 {half}px로 줄여 1회 재시도", file=sys.stderr)
+            image = self._load_image(image_path, half)
+            self._debug_save_image(f"{record.record_id}_retry{half}", image)
             try:
                 # 그래도 실패하면 예외를 그대로 올린다. eval_zeroshot.py는 재실행 시
                 # 이미 처리한 레코드를 건너뛴다.
-                text = self._generate(self._load_image(image_path, half), user_prompt)
+                text = self._generate(image, user_prompt)
             finally:
                 self._free_memory()
+        self._log_raw_response(record.record_id, text)
         return parse_judge_response(text)
