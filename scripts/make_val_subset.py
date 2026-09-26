@@ -1,5 +1,6 @@
 """3단계 전처리 산출물(records_processed.jsonl)의 split 배정을 이용해,
-원본 train records.jsonl(문맥 필드 전체 포함)에서 val 레코드만 뽑아낸다.
+원본 train records.jsonl 또는 records.csv(문맥 필드 전체 포함)에서 val
+레코드만 뽑아 JSONL로 저장한다(Kaggle Dataset에는 records.csv만 있음).
 
 eval_zeroshot.py --metadata에 넣을 입력을 만드는 용도다. records_processed.jsonl
 에는 page_title/context_text/heading_path/link_dest 같은 프롬프트 필수
@@ -17,10 +18,14 @@ import argparse
 import json
 from pathlib import Path
 
+from alteye.data.loader import iter_raw_rows
+
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="val 레코드만 뽑아 별도 jsonl로 저장")
-    parser.add_argument("--raw-records", default="data/raw/train/records.jsonl")
+    parser.add_argument(
+        "--raw-records", default="data/raw/train/records.jsonl", help="records.jsonl 또는 records.csv"
+    )
     parser.add_argument("--processed-records", default="data/processed/train/records_processed.jsonl")
     parser.add_argument("--out", default="data/processed/train/val_only.jsonl")
     parser.add_argument("--n", type=int, default=None, help="앞에서 N건만 (스모크 테스트용)")
@@ -28,18 +33,16 @@ def main() -> None:
     args = parser.parse_args()
 
     val_ids: set[str] = set()
-    with open(args.processed_records, encoding="utf-8") as f:
+    with open(args.processed_records, encoding="utf-8-sig") as f:
         for line in f:
             row = json.loads(line)
             if row.get("split") == "val":
                 val_ids.add(row["record_id"])
 
     val_records = []
-    with open(args.raw_records, encoding="utf-8") as f:
-        for line in f:
-            row = json.loads(line)
-            if row["record_id"] in val_ids:
-                val_records.append(row)
+    for row in iter_raw_rows(args.raw_records):
+        if row["record_id"] in val_ids:
+            val_records.append(row)
 
     if args.n is not None:
         import random

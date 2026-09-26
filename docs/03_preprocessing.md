@@ -1,6 +1,6 @@
 # 03. 전처리
 
-**최종 수정일**: 2026-09-19
+**최종 수정일**: 2026-09-26
 **상태**: 완료 (이미지 정규화, 텍스트 정규화/패턴 피처, HeuristicRoleClassifier
 재검토, train/val 분할까지 1차 완료. 클래스 불균형 대응은 후속 단계로 이관)
 
@@ -264,6 +264,69 @@ train 1,880건 / val 520건 (레코드 기준 val 비율 21.7%), 페이지 누�
 
 `configs/qlora.yaml`에 이미 반영된 `upsample_minority_classes` 값도
 이 목록과 함께 5단계에서 확정한다.
+
+## 6. 입력 형식: records.csv 로딩 경로 추가 (2026-09-24)
+
+**배경**: Kaggle Dataset(`zynxquzo/alteye-data`)에는 `records.jsonl` 없이
+`records.csv`만 올라가 있다(사용자가 `os.walk`로 확인). 기존 로더
+(`load_records`)는 JSONL만 읽었고, CSV는 라벨 병합용(`record_id,label`)으로만
+썼다. 그대로면 Kaggle에서 전처리·평가 모두 실행할 수 없다.
+
+**결정**: `alteye.data.loader.iter_raw_rows`가 확장자로 형식을 판별해 CSV도
+JSONL 한 줄과 같은 dict로 돌려준다. `load_records`, `scripts/preprocess_data.py`
+(`resolve_records_path`: jsonl 우선, 없으면 csv), `scripts/make_val_subset.py`가
+모두 이 함수를 거친다.
+
+- CSV 파싱 규칙: `utf-8-sig`(파일이 BOM으로 시작), `csv` 모듈로 읽음
+  (page_title에 줄바꿈이 들어 있어 줄 단위 split 금지), `kogl_marker`/`in_link`는
+  `"True"`/`"False"` 문자열 → bool (그 외 값은 에러). 빈 문자열은 JSONL에서도
+  빈 문자열이므로 null로 바꾸지 않는다.
+- **대안**: (a) Kaggle에 JSONL을 추가 업로드 — 데이터셋을 다시 올려야 하고
+  로컬/Kaggle 입력이 계속 달라질 여지가 남음. (b) 노트북에서 CSV→JSONL 변환
+  셀 추가 — 변환 코드가 노트북에만 있어 테스트되지 않음. 로더에서 처리하는
+  쪽이 테스트(`tests/test_data_loader.py::test_load_records_from_csv_matches_jsonl`)
+  로 고정되고 로컬·Kaggle이 같은 코드 경로를 쓴다.
+- **누출 관점**: 형식 변환만 하고 값은 건드리지 않으므로 새 누출 경로 없음.
+  train/val 분할은 여전히 page_url 그룹 기준(4절)이며, CSV 입력으로 다시 돌린
+  `records_processed.jsonl`이 JSONL 입력 결과와 **바이트 단위로 동일**함을
+  확인했다(md5 `a0f911ac…`, seed=187, val 520건).
+
+**검증** (`scripts/check_records_csv.py`, 로컬 `data/raw/`):
+
+| 항목 | train | test |
+|---|---|---|
+| CSV 헤더 | 12개 컬럼 = `RECORD_CSV_COLUMNS` | 11개 (label 없음) |
+| KoAltQRecord 검증 | 2,400/2,400 통과 | 600/600 통과 |
+| JSONL과 record_id 집합 | 동일 | 동일 |
+| JSONL과 필드값·타입 (bool 변환 후) | 차이 0건 | 차이 0건 |
+| image_file 존재 | 2,400/2,400 | 600/600 |
+| records.csv md5 | `e9c08c49…` | `e8367af0…` |
+
+컬럼 순서: `record_id, page_url, page_title, kogl_marker, image_url, image_file,
+alt_text, context_text, in_link, link_dest, heading_path, label`.
+Kaggle 사본이 로컬과 같은 파일인지는 노트북 1-1절에서 md5로 확인한다
+(같으면 위 대조 결과가 Kaggle에도 그대로 성립).
+
+**sample_submission.csv 중복**: 최상위(`alteye-data/`)와
+`koaltq_test_public/koaltq_test_public/` 두 곳에 있다. 로컬 원본 두 사본은
+md5 `95cf6252…`로 동일하며(600행, `record_id,label`, test records.csv와
+record_id 순서까지 일치), 노트북은 test 데이터와 같은 폴더의 사본
+(`TEST_DIR/sample_submission.csv`)만 참조한다 — test 폴더 하나만 보면
+제출에 필요한 파일이 다 있도록 하기 위함. 최상위 사본은 1-1절에서 동일성
+확인에만 쓴다.
+
+**인코딩 규칙 (2026-09-26 보강)**: 읽을 때는 CSV·JSONL 모두 `utf-8-sig`, 쓸 때는
+BOM 없는 `utf-8`.
+- `utf-8-sig`로 읽으면 BOM이 있으면 떼고, 없으면 `utf-8`과 똑같이 읽는다. 그래서
+  기존 파일에는 부작용이 없다. JSONL을 Windows 메모장 등으로 열었다 저장하면 BOM이
+  붙는데, 그러면 첫 줄 `json.loads`가 `Unexpected UTF-8 BOM`으로 실패한다. 이를
+  막으려고 JSONL 읽기(`loader.iter_raw_rows`, `make_val_subset.py`,
+  `validate_incoming_data.py`)도 `utf-8-sig`로 바꿨다
+  (`test_load_records_from_jsonl_with_bom`).
+- 쓰기(`records_processed.jsonl`, `val_only.jsonl`, 예측 jsonl)는 `utf-8`로 유지한다.
+  JSONL 표준은 BOM이 없고, 다른 도구(`jq`, pandas `read_json`)와도 호환된다.
+- 로컬 `data/processed/train/*.jsonl` 첫 3바이트를 확인한 결과 전부 `7b 22 72`
+  (`{"r`)였고 BOM은 없었다. BOM은 원본 `records.csv`(`ef bb bf`)에만 있다.
 
 ## 다음 단계로 넘기는 것 (→ 04_model_selection.md / 05_experiments.md)
 

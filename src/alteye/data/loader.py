@@ -1,8 +1,10 @@
 """KoAltQ 데이터 로더.
 
-실제 배포본은 JSON Lines(메타데이터) + CSV(라벨) + 이미지 파일로 구성될
-예정이다. 아직 데이터가 없으므로 스키마에 맞는 더미 레코드로 로더를
-검증할 수 있게 해 둔다.
+실제 배포본(koaltq_train/koaltq_test_public)은 records.jsonl과 records.csv를
+함께 주지만, Kaggle Dataset(alteye-data)에는 records.csv만 올라가 있다
+(2026-09-24 확인). 두 형식 모두 같은 필드·같은 값을 담고 있음을 로컬
+data/raw/에서 전수 대조했으므로(docs/03_preprocessing.md), 확장자로 형식을
+판별해 동일한 dict(JSONL 한 줄과 같은 모양)로 읽는다.
 """
 
 from __future__ import annotations
@@ -10,38 +12,81 @@ from __future__ import annotations
 import csv
 import json
 from pathlib import Path
-from typing import Iterable, Iterator
+from typing import Any, Iterable, Iterator
 
 from alteye.data.schema import KoAltQRecord
 from alteye.labels.taxonomy import AltLabel
+
+# records.csv의 컬럼 순서 (실데이터 헤더 그대로). test에는 label이 없다.
+RECORD_CSV_COLUMNS: list[str] = [
+    "record_id", "page_url", "page_title", "kogl_marker", "image_url", "image_file",
+    "alt_text", "context_text", "in_link", "link_dest", "heading_path", "label",
+]
+# CSV는 bool을 "True"/"False" 문자열로 저장하므로 JSONL과 같게 되돌린다.
+_CSV_BOOL_FIELDS = ("kogl_marker", "in_link")
+
+
+def _parse_csv_bool(value: str, field: str) -> bool:
+    if value == "True":
+        return True
+    if value == "False":
+        return False
+    raise ValueError(f"{field}: bool이 아닌 값 {value!r}")
+
+
+def iter_raw_rows(path: str | Path) -> Iterator[dict[str, Any]]:
+    """records.jsonl 또는 records.csv를 JSONL 한 줄과 같은 모양의 dict로 순회.
+
+    CSV는 BOM(utf-8-sig)으로 시작하고 page_title 등에 줄바꿈이 들어 있어
+    반드시 csv 모듈로 읽는다(줄 단위 split 금지). 빈 문자열은 JSONL에서도
+    빈 문자열이므로 그대로 둔다(null로 바꾸지 않음).
+    """
+    path = Path(path)
+    if path.suffix.lower() == ".csv":
+        with open(path, encoding="utf-8-sig", newline="") as f:
+            for row in csv.DictReader(f):
+                for field in _CSV_BOOL_FIELDS:
+                    if field in row:
+                        row[field] = _parse_csv_bool(row[field], field)
+                yield row
+    else:
+        with open(path, encoding="utf-8-sig") as f:
+            for line in f:
+                line = line.strip()
+                if line:
+                    yield json.loads(line)
+
+
+def resolve_records_path(split_dir: str | Path) -> Path:
+    """split 디렉터리에서 records.jsonl(우선) 또는 records.csv 경로를 찾는다."""
+    split_dir = Path(split_dir)
+    for name in ("records.jsonl", "records.csv"):
+        candidate = split_dir / name
+        if candidate.exists():
+            return candidate
+    raise FileNotFoundError(f"{split_dir}에 records.jsonl/records.csv가 없음")
 
 
 def load_records(
     metadata_path: str | Path,
     labels_path: str | Path | None = None,
 ) -> list[KoAltQRecord]:
-    """JSON Lines 메타데이터(+선택적 CSV 라벨)를 KoAltQRecord 리스트로 로드.
+    """메타데이터(JSONL 또는 CSV, +선택적 CSV 라벨)를 KoAltQRecord 리스트로 로드.
 
     labels_path가 주어지면 record_id 기준으로 라벨을 병합한다(대회 테스트셋
     처럼 라벨이 메타데이터에 없는 경우를 위함).
     """
-    metadata_path = Path(metadata_path)
     labels_by_id: dict[str, str] = {}
     if labels_path is not None:
-        with open(labels_path, encoding="utf-8", newline="") as f:
+        with open(labels_path, encoding="utf-8-sig", newline="") as f:
             for row in csv.DictReader(f):
                 labels_by_id[row["record_id"]] = row["label"]
 
     records: list[KoAltQRecord] = []
-    with open(metadata_path, encoding="utf-8") as f:
-        for line in f:
-            line = line.strip()
-            if not line:
-                continue
-            raw = json.loads(line)
-            if raw.get("label") is None and raw["record_id"] in labels_by_id:
-                raw["label"] = labels_by_id[raw["record_id"]]
-            records.append(KoAltQRecord.model_validate(raw))
+    for raw in iter_raw_rows(metadata_path):
+        if raw.get("label") is None and raw["record_id"] in labels_by_id:
+            raw["label"] = labels_by_id[raw["record_id"]]
+        records.append(KoAltQRecord.model_validate(raw))
     return records
 
 

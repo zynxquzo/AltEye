@@ -1,6 +1,6 @@
 # 05. 실험
 
-**최종 수정일**: 2026-09-20
+**최종 수정일**: 2026-09-26
 **상태**: 진행중
 
 ## 사용 범위 확인 (04_model_selection.md 각주 반영, 정정)
@@ -93,6 +93,74 @@ Apache 2.0인 Qwen2.5-VL-7B-Instruct를 쓰는 쪽이 안전하다 — 비상업
 - 로컬 CPU는 앞으로도 **파이프라인 배선 검증용 소규모 스모크 테스트**
   용도로만 쓴다 — 코드가 도는지 확인하는 용도지, 정량 결과 산출용이
   아니다.
+
+## 2-1. Kaggle 데이터 경로 정비 (2026-09-24)
+
+실제 Kaggle Dataset 구조가 노트북의 가정(`/kaggle/input/alteye-koaltq/raw/...`,
+`processed/` 포함)과 달라 두 노트북 모두 그대로는 실행이 안 되는 상태였다.
+
+| 가정했던 것 | 실제 | 조치 |
+|---|---|---|
+| `/kaggle/input/alteye-koaltq/raw/train/` | `/kaggle/input/datasets/zynxquzo/alteye-data/koaltq_train/koaltq_train/` (한 겹 중첩) | `DATA_ROOT`/`TRAIN_DIR`/`TEST_DIR` 세 변수에서 모든 경로 파생 |
+| `records.jsonl` | `records.csv`만 존재 | 로더에 CSV 경로 추가, JSONL과 전수 동일 확인 (03_preprocessing.md 6절) |
+| `processed/`(전처리 산출물) 포함 | 없음 | 노트북 1-2절에서 `preprocess_data.py`를 `/kaggle/working/processed/`로 재실행 (로컬 기준 약 20초), md5로 로컬과 같은 분할인지 확인 |
+| `!python scripts/...`가 alteye를 import | `PYTHONPATH` 미설정이라 서브프로세스에서 import 실패했을 것 | 경로 셀에서 `os.environ["PYTHONPATH"]` 설정 |
+| — | SVG 래스터화에 `resvg-py` 필요 | pip 설치 목록에 추가 |
+
+**로컬 시뮬레이션 검증**: scratch 폴더에 Kaggle과 같은 중첩 구조(CSV만,
+processed 없음)를 만들고 `notebooks/01`의 코드 셀을 순서대로 IPython으로
+실행(모델만 `--backend dummy`로 대체). 데이터 점검 → 전처리(md5 일치) →
+val 520건 → 10건 스모크 → 요약 셀까지 에러 없이 통과했다. 10건 스모크 세트는
+JSONL 입력으로 만든 것과 파일 단위로 동일하다. `notebooks/02`는 데이터 로드
+셀(train 1,880 / val 520)까지 통과. 실제 GPU 추론(Qwen2.5-VL) 동작은 Kaggle에서
+3절 실행으로 확인해야 한다.
+
+## 2-2. private 레포 clone 인증 (2026-09-24)
+
+GitHub 레포 `zynxquzo/AltEye`가 private이라 두 노트북 1절의 인증 없는
+`git clone`이 멈췄다. Kaggle Secrets에 `GITHUB_TOKEN`(PAT)을 등록하고, 1절
+경로 셀에서 `_clone_private_repo()`로 clone한다.
+
+- **토큰을 URL(`https://<token>@github.com/...`)에 넣지 않는다.** 그렇게 하면
+  `REPO_DIR/.git/config`의 remote URL에 토큰이 평문으로 남는다. 그런데
+  `REPO_DIR`이 `/kaggle/working/alteye`라서 Save Version 때 Output에 그대로 보존된다.
+- 대신 `GIT_CONFIG_COUNT`/`GIT_CONFIG_KEY_0`/`GIT_CONFIG_VALUE_0` 환경변수로
+  `http.https://github.com/.extraHeader: Authorization: Basic ...`를 **그 git
+  프로세스 하나에만** 넘긴다. 이 값은 디스크에도, 명령행(argv)에도 남지 않는다.
+- 토큰은 함수 지역변수로만 다루고 print/return하지 않는다. clone이 실패하면
+  git 출력에서 토큰과 base64 값을 `***`로 가린 뒤에만 에러로 보여준다. 성공하면
+  `.git/config`에 토큰이 없는지 assert로 확인하고 `clone OK`만 출력한다.
+- 노트북 파일(.ipynb)에는 저장된 출력 셀이 없다(0개 확인).
+
+**Commit 후 사용자가 확인할 것**: Kaggle Notebook의 Secrets 패널에서
+`GITHUB_TOKEN`을 이 노트북에 attach해야 Save & Run All 실행에서도 읽힌다.
+커밋된 버전의 Log/출력에 `clone OK`만 있고, 토큰 문자열(`ghp_`/`github_pat_`로
+시작)이 없는지 확인한다.
+
+## 2-3. Kaggle `make_val_subset.py` BOM 에러 (2026-09-26)
+
+**증상**: Kaggle 2절 `make_val_subset.py`에서
+`JSONDecodeError: Unexpected UTF-8 BOM (decode using utf-8-sig): line 1 column 1`.
+
+**원인**: 처음에는 전처리 산출물 `records_processed.jsonl`에 BOM이 남았다고
+추정했지만, 그게 아니었다. Kaggle은 GitHub의 **마지막 커밋(`b655449`)**을 clone한다.
+그런데 CSV 입력 지원(2-1절: `iter_raw_rows`, `make_val_subset.py`의
+`--raw-records` CSV 처리)은 **로컬에만 있고 아직 커밋·push되지 않은 상태**였다.
+커밋된 `make_val_subset.py`는 `--raw-records`(Kaggle에서는 `records.csv`)를
+JSONL로 가정하고 줄마다 `json.loads`를 했다. 그래서 BOM(`ef bb bf`)으로 시작하는
+CSV 첫 줄에서 실패한 것이다. 로컬에서 커밋 버전으로 같은 에러를 재현했고, 현재
+작업 트리 버전은 같은 입력으로 val 520건을 정상 출력했다(출력 BOM 없음).
+
+**조치**:
+1. 전처리의 CSV 읽기는 이미 `utf-8-sig`(loader), 쓰기는 BOM 없는 `utf-8`이었다.
+   따라서 전처리 코드는 수정할 필요가 없었다.
+2. 방어용으로 JSONL 읽기도 `utf-8-sig`로 통일했다(03_preprocessing.md 6절 인코딩 규칙).
+   BOM을 붙인 `records_processed.jsonl`로 돌려도 BOM 없는 입력과 출력이 바이트 단위로 같았다.
+3. **로컬 변경사항을 커밋·push해야 Kaggle에 반영된다.** 그 뒤 Kaggle에서는
+   이미 clone된 `/kaggle/working/alteye`가 옛 코드이므로 세션을 재시작(Factory reset)하거나
+   `!rm -rf /kaggle/working/alteye /kaggle/working/processed`로 지우고 1절부터 다시 실행한다.
+   `/kaggle/working/processed/`는 옛 코드로 만들어졌을 수 있으므로 `preprocess_data.py`
+   셀(1-2절)도 다시 돌리고 md5 일치를 확인한다.
 
 ## 3. Kaggle 실행 전 보고할 것 (노트북 2절/3절)
 

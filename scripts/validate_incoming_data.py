@@ -32,7 +32,7 @@ from alteye.labels.taxonomy import BINARY_LABEL_MAP
 
 
 def iter_raw_records(metadata_path: Path):
-    with open(metadata_path, encoding="utf-8") as f:
+    with open(metadata_path, encoding="utf-8-sig") as f:
         for line in f:
             line = line.strip()
             if not line:
@@ -133,7 +133,7 @@ def validate_split_leakage(records_processed_path: Path) -> tuple[dict[str, int]
     """records_processed.jsonl의 split(train/val) 배정에 page_url 중복이 없는지 확인."""
     split_counts: collections.Counter[str] = collections.Counter()
     pages_by_split: dict[str, set[str]] = collections.defaultdict(set)
-    with open(records_processed_path, encoding="utf-8") as f:
+    with open(records_processed_path, encoding="utf-8-sig") as f:
         for line in f:
             line = line.strip()
             if not line:

@@ -1,6 +1,6 @@
 """3단계 전처리 오케스트레이션 스크립트.
 
-data/raw/<split>/records.jsonl + images/를 읽어:
+data/raw/<split>/records.jsonl(없으면 records.csv) + images/를 읽어:
 1. 이미지: 매직바이트로 실제 포맷 판별 -> 표준 확장자로 정규화, SVG는
    래스터화, 손상 PNG는 복구를 시도해 data/processed/<split>/images/에 저장.
 2. 텍스트: alt_text 정규화 + 패턴 플래그(파일명/반복문자) + heading_path
@@ -22,7 +22,7 @@ import collections
 import json
 from pathlib import Path
 
-from alteye.data.loader import load_records
+from alteye.data.loader import load_records, resolve_records_path
 from alteye.labels.taxonomy import BINARY_LABEL_MAP
 from alteye.preprocessing.image_io import process_image
 from alteye.preprocessing.split import group_stratified_split, verify_no_group_leakage
@@ -75,8 +75,9 @@ def main() -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
     out_images_dir = out_dir / "images"
 
-    records = load_records(raw_dir / "records.jsonl")
-    print(f"[{args.split}] 원본 레코드 {len(records)}건 로드")
+    records_path = resolve_records_path(raw_dir)
+    records = load_records(records_path)
+    print(f"[{args.split}] 원본 레코드 {len(records)}건 로드 ({records_path.name})")
 
     image_results = process_all_images(records, raw_dir / "images", out_images_dir)
     status_counts = collections.Counter(status for _, status, _ in image_results)
