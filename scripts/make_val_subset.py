@@ -10,6 +10,9 @@ eval_zeroshot.py --metadata에 넣을 입력을 만드는 용도다. records_pro
 사용 예:
     python scripts/make_val_subset.py --n 8   # 스모크 테스트용 8건만
     python scripts/make_val_subset.py         # val 전체
+    # OOM 스트레스 테스트: 픽셀 수가 가장 큰 val 이미지 10건
+    python scripts/make_val_subset.py --largest-images 10 \
+        --images-dir data/processed/train/images --out data/processed/train/val_largest10.jsonl
 """
 
 from __future__ import annotations
@@ -19,6 +22,7 @@ import json
 from pathlib import Path
 
 from alteye.data.loader import iter_raw_rows
+from alteye.preprocessing.image_io import resolve_processed_image_path
 
 
 def main() -> None:
@@ -30,6 +34,13 @@ def main() -> None:
     parser.add_argument("--out", default="data/processed/train/val_only.jsonl")
     parser.add_argument("--n", type=int, default=None, help="앞에서 N건만 (스모크 테스트용)")
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument(
+        "--largest-images",
+        type=int,
+        default=None,
+        help="픽셀 수(가로x세로) 상위 N건만 (VRAM 최악 조건 스모크 테스트용, --images-dir 필요)",
+    )
+    parser.add_argument("--images-dir", help="--largest-images용 전처리 이미지 디렉토리")
     args = parser.parse_args()
 
     val_ids: set[str] = set()
@@ -43,6 +54,24 @@ def main() -> None:
     for row in iter_raw_rows(args.raw_records):
         if row["record_id"] in val_ids:
             val_records.append(row)
+
+    if args.largest_images is not None:
+        if not args.images_dir:
+            parser.error("--largest-images에는 --images-dir가 필요합니다")
+        from PIL import Image
+
+        # 대형 스캔 이미지(최대 약 35MP)가 PIL 압축폭탄 경고 기준에 가까워 해제한다.
+        Image.MAX_IMAGE_PIXELS = None
+
+        def pixel_count(row: dict) -> int:
+            path = resolve_processed_image_path(row["record_id"], Path(args.images_dir))
+            if path is None:
+                return -1
+            with Image.open(path) as im:
+                return im.size[0] * im.size[1]
+
+        val_records.sort(key=pixel_count, reverse=True)
+        val_records = val_records[: args.largest_images]
 
     if args.n is not None:
         import random

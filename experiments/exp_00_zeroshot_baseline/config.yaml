@@ -13,6 +13,9 @@ data:
   processed_images_dir: data/processed/train/images
   raw_images_dir: data/raw/train/images
   n_records: 520  # val 전체
+image_input:
+  max_image_side: 768  # 긴 변 상한(px), 종횡비 보존, 확대 없음. 2026-09-26 Kaggle T4 OOM 대응
+                       # (docs/05_experiments.md 2-5절). val 80건(15.4%)이 리사이즈 대상.
 execution_environment: >
   로컬(CPU-only)에서는 스모크 테스트(1건, 353.6초)까지만 실행했다
   (results.md 참고). 520건 전체 정량 평가는 Kaggle Notebook T4 GPU에서
@@ -58,6 +61,19 @@ runs:
       --processed-images-dir data/processed/train/images
       --raw-images-dir data/raw/train/images
       --output experiments/exp_00_zeroshot_baseline/predictions_varco.jsonl
+  - run_id: qwen25vl_7b_oom_stress_largest10
+    backend: hf
+    model: Qwen/Qwen2.5-VL-7B-Instruct
+    include_context: true
+    n_records: 10  # 픽셀 수 상위 10건 (VRAM 최악 조건)
+    where: Kaggle GPU (notebooks/01_zeroshot_baseline.ipynb 3-1절)
+    purpose: 2026-09-26 OOM 수정(768px 상한 + 레코드별 메모리 정리) 검증
+    command: >
+      python scripts/make_val_subset.py --largest-images 10 --images-dir <processed>/images
+      --out val_largest10.jsonl &&
+      python scripts/eval_zeroshot.py --backend hf --model Qwen/Qwen2.5-VL-7B-Instruct
+      --device cuda:0 --load-in-4bit --metadata val_largest10.jsonl ...
+      --output predictions_qwen25vl_largest10.jsonl
 status: >
   로컬 스모크 테스트 완료(파이프라인 검증, 정답 일치). 전체 520건은
   Kaggle GPU 노트북으로 이관(사용자 확인, 2026-09-20) — 노트북 3절에서

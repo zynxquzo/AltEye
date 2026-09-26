@@ -128,7 +128,7 @@ pytest
 | 2. 데이터 분석(EDA) | 진행중 | [docs/02_eda.md](docs/02_eda.md) 1차 완료 |
 | 3. 전처리 | 완료 | [docs/03_preprocessing.md](docs/03_preprocessing.md) — 이미지 정규화(SVG/AVIF/손상 PNG), 텍스트 패턴 피처, page 단위 train/val 분할 |
 | 4. 모델 선정 이유 | 완료 | [docs/04_model_selection.md](docs/04_model_selection.md) — Qwen2.5-VL-7B-Instruct 확정(`configs/model.yaml`), VARCO-VISION-2.0-1.7B 비교 실험용 2순위 |
-| 5. 실험 | 진행중 | [docs/05_experiments.md](docs/05_experiments.md) — 프롬프트/백엔드/파싱 구현 완료. 로컬 CPU 스모크 테스트로 파이프라인 검증(1건 353.6초, 정답 일치) 완료, 520건 전체 제로샷 평가(exp_00/01)와 QLoRA(exp_02/03)는 전부 **Kaggle Notebook** GPU(`notebooks/`)로 실행 — exp_02는 사용자 승인 대기, exp_00은 준비 완료(실행 대기). Kaggle 데이터 경로(`alteye-data`, CSV 전용) 정비 완료(2026-09-24) |
+| 5. 실험 | 진행중 | [docs/05_experiments.md](docs/05_experiments.md) — 프롬프트/백엔드/파싱 구현 완료. 로컬 CPU 스모크 테스트로 파이프라인 검증(1건 353.6초, 정답 일치) 완료, 520건 전체 제로샷 평가(exp_00/01)와 QLoRA(exp_02/03)는 전부 **Kaggle Notebook** GPU(`notebooks/`)로 실행 — exp_02는 사용자 승인 대기, exp_00은 준비 완료(실행 대기). Kaggle 데이터 경로(`alteye-data`, CSV 전용) 정비 완료(2026-09-24). Kaggle 1차 실행에서 대형 이미지(3000×2000) CUDA OOM → 입력 긴 변 768px 상한 + 레코드별 VRAM 정리 + 재개(resume) 추가(2026-09-26), 해상도 상위 10건 스모크 대기 |
 | 6. 성능 비교 | 미착수 | |
 | 7. 오류 분석 | 미착수 | |
 | 8. 개선 | 미착수 | |

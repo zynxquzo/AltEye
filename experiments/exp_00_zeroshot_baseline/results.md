@@ -30,6 +30,21 @@ Colab 대신 Kaggle로 확정). 노트북은 같은 백엔드 인터페이스
 (`HFVLMJudge`, GPU + 4bit 양자화)를 재사용하며, 실행 전 리소스/시간
 추정치를 노트북 2절에 기록했고 사용자에게 보고한다.
 
+## Kaggle 1차 실행 중단: CUDA OOM (2026-09-26)
+
+전체 520건 실행에서 1번째(54×54)는 5.2초에 성공했다. 2번째 `r00737652af`(3000×2000, 6.0MP)에서
+`CUDA out of memory (Tried to allocate 9.02 GiB)`가 났다(T4 14.56GiB). 원인은 이미지 해상도로 확인했다.
+그래서 입력 긴 변 768px 상한, 레코드별 VRAM 정리, OOM 1회 재시도, 재개(resume)를 추가했다.
+상세: [docs/05_experiments.md](../../docs/05_experiments.md) 2-5절. 확인할 것: 노트북 3-1절에서 해상도
+상위 10건 스모크를 돌려 10/10 통과, `[OOM]` 0건, `[VRAM]` 최대치를 여기에 기록한다.
+
+| 확인 항목 | 결과 |
+|---|---|
+| 해상도 상위 10건 예측 수 | (Kaggle 실행 대기) |
+| `[OOM]` 재시도 발생 | (Kaggle 실행 대기) |
+| 최대 VRAM 할당량 | (Kaggle 실행 대기) |
+| 초/건 (평균) | (Kaggle 실행 대기) |
+
 ## 결과 표 (Kaggle 실행 후 채움)
 
 | 모델 | binary F1 | macro F1(7class) | weighted score | 비고 |

@@ -10,6 +10,11 @@
 실제 데이터 준비 후:
     python scripts/eval_zeroshot.py --backend ollama --model qwen2-vl \
         --metadata data/raw/metadata.jsonl --labels data/raw/labels.csv
+
+재개(resume): --output 파일이 이미 있으면, 거기 있는 record_id는 건너뛰고
+나머지만 이어서 처리해 같은 파일에 추가한다. OOM이나 세션 종료로 중간에
+끊겨도 같은 커맨드를 다시 실행하면 된다. 처음부터 다시 돌리려면
+--overwrite를 붙인다. 채점은 기존 예측 + 이번 실행 예측을 합쳐서 한다.
 """
 
 from __future__ import annotations
@@ -18,9 +23,11 @@ import argparse
 import json
 import sys
 import time
+from pathlib import Path
 
 from alteye.consistency.base import ConsistencyJudge
 from alteye.data.loader import KoAltQDataset
+from alteye.labels.taxonomy import AltLabel
 from alteye.metrics.scoring import competition_score
 from alteye.models.dummy import RandomJudge
 from alteye.role_classifier.heuristic import HeuristicRoleClassifier
@@ -58,8 +65,42 @@ def build_judge(args: argparse.Namespace) -> ConsistencyJudge:
             device=args.device,
             dtype=torch.float16 if args.device.startswith("cuda") else torch.float32,
             load_in_4bit=args.load_in_4bit,
+            max_image_side=args.max_image_side or None,
         )
     raise ValueError(f"알 수 없는 backend: {args.backend}")
+
+
+def load_done_predictions(path: Path) -> dict[str, AltLabel]:
+    """이전 실행이 남긴 --output JSONL에서 record_id -> 예측 라벨을 읽는다.
+
+    프로세스가 쓰기 도중 죽으면 마지막 줄이 잘려 있을 수 있다. 파싱이
+    안 되는 줄은 버린다. 그 레코드는 미처리로 간주되어 다시 처리된다.
+    """
+    done: dict[str, AltLabel] = {}
+    if not path.exists():
+        return done
+    with open(path, encoding="utf-8-sig") as f:
+        for line in f:
+            try:
+                row = json.loads(line)
+                done[row["record_id"]] = AltLabel(row["label"])
+            except (json.JSONDecodeError, KeyError, ValueError):
+                continue
+    return done
+
+
+def open_for_append(path: Path):
+    """잘린 마지막 줄 뒤에 새 줄이 이어 붙지 않도록, 파일이 개행으로
+    끝나지 않으면 개행을 먼저 넣고 append 모드로 연다."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.exists() and path.stat().st_size > 0:
+        with open(path, "rb") as f:
+            f.seek(-1, 2)
+            needs_newline = f.read(1) != b"\n"
+        if needs_newline:
+            with open(path, "ab") as f:
+                f.write(b"\n")
+    return open(path, "a", encoding="utf-8")
 
 
 def main() -> None:
@@ -90,9 +131,24 @@ def main() -> None:
         action="store_true",
         help="hf backend 전용: bitsandbytes 4bit 양자화 로드 (GPU VRAM 절약, configs/qlora.yaml과 동일 원칙)",
     )
+    parser.add_argument(
+        "--max-image-side",
+        type=int,
+        default=768,
+        help="hf backend 전용: 이미지 긴 변 상한(px, 종횡비 보존). configs/model.yaml "
+        "max_image_side와 같은 값. 0이면 제한 없음(T4에서 대형 이미지 OOM 위험)",
+    )
     parser.add_argument("--n-dummy", type=int, default=20, help="더미 데이터 개수")
     parser.add_argument("--seed", type=int, default=0)
-    parser.add_argument("--output", help="예측 결과 JSONL 저장 경로 (선택)")
+    parser.add_argument(
+        "--output",
+        help="예측 결과 JSONL 저장 경로 (선택). 이미 있으면 처리된 record_id를 건너뛰고 이어서 추가",
+    )
+    parser.add_argument(
+        "--overwrite",
+        action="store_true",
+        help="--output 파일이 있어도 재개하지 않고 처음부터 새로 쓴다",
+    )
     args = parser.parse_args()
 
     if args.metadata:
@@ -102,51 +158,86 @@ def main() -> None:
         dataset = KoAltQDataset.dummy(args.n_dummy)
 
     records = list(dataset)
-    role_classifier = HeuristicRoleClassifier()
-    judge = build_judge(args)
-    roles = role_classifier.predict_batch(records)
 
-    # VLM 백엔드(ollama/hf)는 레코드당 수십 초 이상 걸릴 수 있어(CPU-only
-    # 환경에서 특히), 레코드마다 진행 상황을 즉시 출력하고 결과를 바로
-    # 파일에 흘려 써서 중간에 끊겨도 지금까지의 결과가 남게 한다.
-    out_file = open(args.output, "w", encoding="utf-8") if args.output else None
-    results = []
-    try:
-        for i, (record, role) in enumerate(zip(records, roles), start=1):
-            t0 = time.monotonic()
-            result = judge.judge(record, role)
-            elapsed = time.monotonic() - t0
-            results.append(result)
-            print(
-                f"[{i}/{len(records)}] {record.record_id} -> {result.label.value} "
-                f"({elapsed:.1f}s)",
-                file=sys.stderr,
+    # 재개: --output에 이미 있는 record_id는 건너뛴다(모델 로드 전에 확인해서,
+    # 전부 끝난 경우 모델을 불필요하게 로드하지 않게 한다).
+    out_path = Path(args.output) if args.output else None
+    predictions: dict[str, AltLabel] = {}
+    if out_path and out_path.exists() and not args.overwrite:
+        record_ids = {r.record_id for r in records}
+        predictions = {
+            rid: label
+            for rid, label in load_done_predictions(out_path).items()
+            if rid in record_ids
+        }
+        print(
+            f"[재개] {out_path}에서 처리 완료 {len(predictions)}/{len(records)}건 확인, 건너뜀",
+            file=sys.stderr,
+        )
+    todo = [(i, r) for i, r in enumerate(records, start=1) if r.record_id not in predictions]
+
+    if todo:
+        role_classifier = HeuristicRoleClassifier()
+        judge = build_judge(args)
+        roles = role_classifier.predict_batch([r for _, r in todo])
+
+        # VLM 백엔드(ollama/hf)는 레코드당 수십 초 이상 걸릴 수 있어(CPU-only
+        # 환경에서 특히), 레코드마다 진행 상황을 즉시 출력하고 결과를 바로
+        # 파일에 흘려 써서 중간에 끊겨도 지금까지의 결과가 남게 한다.
+        if out_path:
+            out_file = (
+                open(out_path, "w", encoding="utf-8")
+                if args.overwrite
+                else open_for_append(out_path)
             )
-            if out_file:
-                out_file.write(
-                    json.dumps(
-                        {
-                            "record_id": record.record_id,
-                            "label": result.label.value,
-                            "rationale": result.rationale,
-                            "elapsed_sec": round(elapsed, 1),
-                        },
-                        ensure_ascii=False,
-                    )
-                    + "\n"
+        else:
+            out_file = None
+        try:
+            for (i, record), role in zip(todo, roles):
+                t0 = time.monotonic()
+                result = judge.judge(record, role)
+                elapsed = time.monotonic() - t0
+                predictions[record.record_id] = result.label
+                print(
+                    f"[{i}/{len(records)}] {record.record_id} -> {result.label.value} "
+                    f"({elapsed:.1f}s)",
+                    file=sys.stderr,
                 )
-                out_file.flush()
-    finally:
-        if out_file:
-            out_file.close()
+                if out_file:
+                    out_file.write(
+                        json.dumps(
+                            {
+                                "record_id": record.record_id,
+                                "label": result.label.value,
+                                "rationale": result.rationale,
+                                "elapsed_sec": round(elapsed, 1),
+                            },
+                            ensure_ascii=False,
+                        )
+                        + "\n"
+                    )
+                    out_file.flush()
+        finally:
+            if out_file:
+                out_file.close()
+            if args.backend == "hf" and args.device.startswith("cuda"):
+                import torch
 
-    labeled = [(r, res) for r, res in zip(records, results) if r.label is not None]
+                # OOM 스모크 테스트 판정용: T4 전체 용량(14.56GiB) 대비 여유를 본다.
+                peak = torch.cuda.max_memory_allocated() / 2**30
+                print(f"[VRAM] 이번 실행 최대 할당량 {peak:.2f}GiB", file=sys.stderr)
+
+    labeled = [
+        (r.label, predictions[r.record_id])
+        for r in records
+        if r.label is not None and r.record_id in predictions
+    ]
     if not labeled:
         print("정답 라벨이 없어 점수를 계산할 수 없습니다 (예측만 수행됨).")
         return
 
-    y_true = [r.label for r, _ in labeled]
-    y_pred = [res.label for _, res in labeled]
+    y_true = [t for t, _ in labeled]
+    y_pred = [p for _, p in labeled]
     scores = competition_score(y_true, y_pred)
     print(json.dumps(scores, ensure_ascii=False, indent=2))
 
