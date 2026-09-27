@@ -82,6 +82,17 @@ for fast kernel with blocksize=64, falling back to slower implementation`
 `<output>.failures.jsonl`에 기록한 뒤 다음 레코드로 계속 진행하도록 바꿨다.
 상세: [docs/05_experiments.md](../../docs/05_experiments.md) 2-9절.
 
+## 근본 원인 확정: `page_title` 스크레이핑 잔재 — 정리 필터 추가 (2026-09-27)
+
+노트북 3-2절(60건 진단) 실행 결과 53/60건 성공(라벨 분포도 다양하게 나와
+파싱 버그 수정이 유효함을 확인), 실패 7건 전부 OOM. 이 7건의 `page_title`이
+24,300~43,800자였다 — 브레드크럼 뒤에 `\r\n\t...`가 수백~수천 번 반복되는
+스크레이핑 잔재(실제 정보 없음)였다. 정리 없이 프롬프트에 그대로 들어가
+시퀀스 길이가 폭증했고, 이게 bitsandbytes 느린 폴백 경로(2-8절)를 유발해
+이미지 크기와 무관하게 OOM이 났던 것으로 확정됐다. `build_user_prompt`에서
+`page_title`/`link_dest`를 공백 정리 + 200자로 자르도록 고쳤다. 상세:
+[docs/05_experiments.md](../../docs/05_experiments.md) 2-10절.
+
 ## 결과 표 (Kaggle 실행 후 채움)
 
 | 모델 | binary F1 | macro F1(7class) | weighted score | 비고 |

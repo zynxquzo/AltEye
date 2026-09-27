@@ -433,6 +433,49 @@ bitsandbytes 내부 커널 선택 로직), 이미지를 더 줄이면 시퀀스 
 `.failures.jsonl`을 열어 몇 건이 실패했는지, 어떤 레코드들인지 확인하고
 (context_text/heading_path/alt_text 길이 등을 비교해) 필요하면 별도로 조사한다.
 
+## 2-10. 근본 원인 확정: `page_title`에 스크레이핑 잔재(2만~4만자) — 정리 필터 추가 (2026-09-27)
+
+**증상**: 2-9절 조치 후 노트북 3-2절(60건 진단)을 실행하니 53/60건이 정상
+처리됐고(라벨 분포도 다양하게 나와 2-6절 파싱 버그 수정이 유효함을 확인),
+`.failures.jsonl`에 실패 7건이 남았다: `r00d1033681`, `r21eed4b9a2`,
+`r4b819f5f5c`, `r63753be522`, `r9912097e71`, `re396c773d1`, `recf9af6634`
+— 전부 "OOM 4회 재시도(최소 96px)에도 실패해 포기함"이었다(2-9절에서 예상한
+그대로).
+
+**원인 확정**: 로컬 `data/raw/train/records.jsonl`에서 이 7건을 조회해
+`page_title` 길이를 재보니 **24,300~43,800자**였다(정상 레코드는 수십 자
+수준). 실제 내용을 보면:
+```
+동구 상수도사업소 > \r\n\t\t\t\r\n\t\t\t\t\r\n\t\t\t\r\n\t\t\t\t\r\n...
+```
+브레드크럼(`동구 상수도사업소 >`) 뒤에 `\r\n\t...` 패턴이 수백~수천 번
+반복되는 **스크레이핑 잔재**다(원본 웹페이지의 들여쓰기 공백이 텍스트로
+그대로 딸려 들어온 것으로 보임 — 실제 정보는 없다). `build_user_prompt`
+(`src/alteye/consistency/prompts.py`)가 `record.page_title`을 정리 없이
+그대로 프롬프트에 넣고 있었다. 이 텍스트가 (공백도 토큰화되므로) 프롬프트
+시퀀스 길이를 비정상적으로 늘려, 2-8절에서 본 bitsandbytes의 "inner
+dimension이 정렬 안 됨 → 느린 폴백 커널" 경로를 타게 만들고, 그 폴백
+경로가 메모리를 훨씬 더 써서 **이미지 크기와 무관하게**(96px까지 줄여도)
+OOM이 났던 것이다. 2-9절의 "텍스트 시퀀스 쪽으로 추정"이 맞았다.
+
+**조치** (`src/alteye/consistency/prompts.py`): `_clean_free_text()`를
+추가해 `page_title`/`link_dest`를 프롬프트에 넣기 전 공백을 한 칸으로
+정리(`\s+` → `" "`)하고 200자로 자른다. `alt_text`는 이미
+`preprocessing.text.normalize_alt_text`로 로더 단계에서 정리되지만,
+`page_title`/`link_dest`는 원본 그대로 스키마를 통과하므로(`context_text`만
+`Field(max_length=500)`으로 막혀 있고 이 둘은 길이 제한이 없었다) 여기서
+막았다. 데이터 자체(`records.jsonl`/`.csv`)나 스키마는 건드리지 않았다 —
+다른 곳에서 `page_title` 원본이 필요할 수도 있어, 문제가 실제로 발생하는
+지점(VLM 프롬프트 조립)에서만 정리한다.
+
+**로컬 검증(GPU 없음)**: `tests/test_prompts.py` 추가(3건) — 정상
+`page_title`은 그대로 통과하는지, 위 실제 패턴과 같은 형태(브레드크럼 +
+`\r\n\t` 3000회 반복)의 `page_title`이 프롬프트에서 200자 이내로 줄고
+탭/개행이 안 남는지, `link_dest`도 같은 방식으로 정리되는지 확인했다.
+`pytest` 26건 전부 통과. **다음 Kaggle 실행에서 확인할 것**: 이 7건이
+포함된 3-2절(또는 4절)을 재실행해 `.failures.jsonl`이 비는지, 즉 이
+조치로 이 레코드들이 실제로 성공 처리되는지 검증한다.
+
 ## 3. Kaggle 실행 전 보고할 것 (노트북 2절/3절)
 
 `notebooks/01_zeroshot_baseline.ipynb`는 로컬 CPU 실측치(353.6초/건)를

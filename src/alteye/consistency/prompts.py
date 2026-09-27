@@ -10,6 +10,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from alteye.data.schema import KoAltQRecord
@@ -34,6 +35,28 @@ def load_system_instructions(prompt_dir: Path | None = None) -> str:
     return path.read_text(encoding="utf-8")
 
 
+_WHITESPACE_RE = re.compile(r"\s+")
+_MAX_FREE_TEXT_LEN = 200
+
+
+def _clean_free_text(text: str, max_len: int = _MAX_FREE_TEXT_LEN) -> str:
+    """page_title/link_dest 등 스크레이핑 원본 텍스트를 프롬프트에 넣기 전 정리.
+
+    2026-09-27 Kaggle 60건 진단에서 실패한 7건 전부 `page_title`이 24,000~
+    44,000자였다(브레드크럼 뒤에 `\\r\\n\\t\\t\\t...`가 수백~수천 번 반복되는
+    스크레이핑 잔재, 실제 제목 정보는 없음). 이게 VLM 프롬프트 시퀀스 길이를
+    비정상적으로 늘려, bitsandbytes 4bit 커널이 정렬 안 된 시퀀스 길이에서
+    메모리를 훨씬 더 쓰는 폴백 경로로 빠지며 이미지 크기와 무관하게 OOM이
+    났다(이미지를 96px까지 줄여도 실패 — docs/05_experiments.md 2-9절).
+    alt_text는 `preprocessing.text.normalize_alt_text`로 이미 정리되지만,
+    page_title/link_dest는 원본 그대로 로더를 거치므로 여기서 정리한다.
+    """
+    normalized = _WHITESPACE_RE.sub(" ", text).strip()
+    if len(normalized) > max_len:
+        normalized = normalized[:max_len].rstrip() + "…"
+    return normalized
+
+
 def build_user_prompt(
     record: KoAltQRecord,
     role: ImageRole,
@@ -49,10 +72,12 @@ def build_user_prompt(
     lines = ["[문맥]"]
     if include_context:
         category = top_level_category(record.heading_path) or "카테고리 없음"
-        lines.append(f"페이지 제목: {record.page_title or '(없음)'}")
+        page_title = _clean_free_text(record.page_title) if record.page_title else ""
+        lines.append(f"페이지 제목: {page_title or '(없음)'}")
         lines.append(f"카테고리: {category}")
     lines.append(f"이 이미지는 링크 안에 있음: {'예' if record.in_link else '아니오'}")
-    lines.append(f"링크의 표시 텍스트: {record.link_dest or '(없음)'}")
+    link_dest = _clean_free_text(record.link_dest) if record.link_dest else ""
+    lines.append(f"링크의 표시 텍스트: {link_dest or '(없음)'}")
     lines.append(f"주변 텍스트: {record.context_text or '(없음)'}")
     lines.append(f"역할 분류기 추정: {_ROLE_HINT_KO[role]} (참고용 힌트, 최종 판단은 직접 하라)")
 
