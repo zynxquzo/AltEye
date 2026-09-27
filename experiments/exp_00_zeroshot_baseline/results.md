@@ -62,6 +62,17 @@ Colab 대신 Kaggle로 확정). 노트북은 같은 백엔드 인터페이스
 `predictions_qwen25vl.jsonl`의 (파싱 버그 영향을 받았을 수 있는) 52건을 지우고
 4절을 재개한다.
 
+## 3-1절 OOM 원인 확정: 메모리 누적 아님, 레코드별 bitsandbytes 폴백 (2026-09-26)
+
+`--reload-every 1`(매 레코드 직전 모델 완전 재로드)로 재실행해도 같은 레코드
+(`r36f5a82429`)가 384px까지 줄여도 여전히 OOM이었다 — 레코드 간 누적이 아니라
+이 레코드 하나의 문제로 확정됐다. 로그에 `inner dimension (3420) is not aligned
+for fast kernel with blocksize=64, falling back to slower implementation`
+경고가 같이 떠서, bitsandbytes 4bit 커널이 이 레코드의 시퀀스 길이에서 메모리를
+훨씬 더 쓰는 느린 폴백 경로로 전환했다는 걸 알 수 있었다. 1회 재시도(768→384)를
+`oom_retry_floor`(기본 64px) 밑으로 갈 때까지 계속 절반씩 줄이는 재시도 사다리로
+바꿨다. 상세: [docs/05_experiments.md](../../docs/05_experiments.md) 2-7/2-8절.
+
 ## 결과 표 (Kaggle 실행 후 채움)
 
 | 모델 | binary F1 | macro F1(7class) | weighted score | 비고 |

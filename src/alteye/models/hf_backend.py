@@ -62,6 +62,7 @@ class HFVLMJudge(ConsistencyJudge):
         max_image_side: int | None = 768,
         raw_response_log: Path | str | None = None,
         debug_image_dir: Path | str | None = None,
+        oom_retry_floor: int = 64,
     ):
         self.model_name = model_name
         self.images_dir = Path(images_dir) if images_dir else None
@@ -86,6 +87,15 @@ class HFVLMJudge(ConsistencyJudge):
         # OOM 원인이 아니다.
         self.max_new_tokens = max_new_tokens
         self.max_image_side = max_image_side
+        # 2026-09-26: --reload-every 1(레코드마다 모델 완전 재로드)로도 특정
+        # 레코드가 384px 재시도까지 OOM으로 실패하는 걸 확인했다 — 누적 메모리가
+        # 아니라 그 레코드 자체(프롬프트+이미지 조합 시퀀스 길이)가 신선한 모델
+        # 기준으로도 VRAM을 넘는다는 뜻이다(bitsandbytes가 "inner dimension이
+        # blocksize=64에 정렬되지 않아 느린 폴백 커널로 전환"하는 경고도 같이
+        # 떴다 — 특정 시퀀스 길이에서 메모리를 훨씬 많이 쓰는 경로를 탄다).
+        # 그래서 1회 재시도 대신, floor 밑으로 내려갈 때까지 계속 절반씩
+        # 줄여가며 재시도한다.
+        self.oom_retry_floor = oom_retry_floor
         self._system_instructions = load_system_instructions()
 
         self._processor = AutoProcessor.from_pretrained(model_name)
@@ -188,30 +198,45 @@ class HFVLMJudge(ConsistencyJudge):
     def judge(self, record: KoAltQRecord, role) -> JudgeResult:
         image_path = self._resolve_image(record)
         user_prompt = build_user_prompt(record, role, include_context=self.include_context)
-        image = self._load_image(image_path, self.max_image_side)
-        self._debug_save_image(record.record_id, image)
+        side = self.max_image_side or max(Image.open(image_path).size)
         text = None
-        try:
-            text = self._generate(image, user_prompt)
-        except torch.OutOfMemoryError:
-            # 리사이즈 후에도 OOM이면(긴 문맥, 다른 프로세스의 VRAM 점유 등) 아래에서
-            # 한 번만 절반 크기로 재시도한다. 재시도는 except 블록 밖에서 한다.
-            # except 안에서는 traceback이 실패한 _generate 프레임의 텐서를 붙잡고
-            # 있어서 empty_cache()로도 VRAM이 반환되지 않는다.
-            pass
-        finally:
-            self._free_memory()
-
-        if text is None:
-            half = max((self.max_image_side or max(Image.open(image_path).size)) // 2, 28)
-            print(f"[OOM] {record.record_id}: 긴 변 {half}px로 줄여 1회 재시도", file=sys.stderr)
-            image = self._load_image(image_path, half)
-            self._debug_save_image(f"{record.record_id}_retry{half}", image)
+        attempt = 0
+        while True:
+            image = self._load_image(image_path, side)
+            tag = record.record_id if attempt == 0 else f"{record.record_id}_retry{side}"
+            self._debug_save_image(tag, image)
             try:
-                # 그래도 실패하면 예외를 그대로 올린다. eval_zeroshot.py는 재실행 시
-                # 이미 처리한 레코드를 건너뛴다.
                 text = self._generate(image, user_prompt)
+            except torch.OutOfMemoryError:
+                # except 안에서는 traceback이 실패한 _generate 프레임의 텐서를
+                # 붙잡고 있어서 empty_cache()로도 VRAM이 반환되지 않는다. 다음
+                # 크기로 재시도할지 판단은 이 블록 밖(아래 if text is not None)에서 한다.
+                pass
             finally:
                 self._free_memory()
+
+            if text is not None:
+                break
+
+            attempt += 1
+            next_side = side // 2
+            if next_side < self.oom_retry_floor:
+                # 2026-09-26: --reload-every 1(레코드마다 모델 완전 재로드)로 확인한
+                # 결과, 이 실패는 레코드 간 메모리 누적이 아니라 이 레코드 자체(그
+                # 시퀀스 길이에서 bitsandbytes가 정렬 조건을 못 맞춰 느린 폴백
+                # 커널로 전환하며 메모리를 더 쓰는 것으로 추정)의 문제다. floor
+                # 밑으로는 이미지를 더 줄여도 의미가 없으므로 포기하고 예외를
+                # 올린다. eval_zeroshot.py는 재실행 시 이미 처리한 레코드를
+                # 건너뛰므로, 이 레코드만 다시 실패하고 나머지는 계속 진행된다.
+                raise RuntimeError(
+                    f"{record.record_id}: OOM {attempt}회 재시도(최소 {side}px)에도 "
+                    "실패해 포기함"
+                )
+            print(
+                f"[OOM] {record.record_id}: {attempt}번째 재시도, 긴 변 {next_side}px로 줄임",
+                file=sys.stderr,
+            )
+            side = next_side
+
         self._log_raw_response(record.record_id, text)
         return parse_judge_response(text)
