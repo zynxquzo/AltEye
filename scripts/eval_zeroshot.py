@@ -15,6 +15,14 @@
 나머지만 이어서 처리해 같은 파일에 추가한다. OOM이나 세션 종료로 중간에
 끊겨도 같은 커맨드를 다시 실행하면 된다. 처음부터 다시 돌리려면
 --overwrite를 붙인다. 채점은 기존 예측 + 이번 실행 예측을 합쳐서 한다.
+
+레코드별 실패 처리: 한 레코드가 재시도까지 다 실패해도(예: HFVLMJudge의
+OOM 재시도 사다리가 floor 밑으로 내려가 포기한 경우) 스크립트 전체가
+죽지 않는다. 해당 레코드를 실패로 기록(`--output`이 있으면
+`<output>.failures.jsonl`에 record_id+에러 메시지)하고 다음 레코드로
+계속 진행한다. 실패한 레코드는 `predictions`에 안 들어가므로 다음 재개
+실행에서 다시 시도된다(2026-09-26: 520건 중간의 특정 레코드가 반복
+OOM으로 실패할 때마다 사람이 재실행해줘야 하는 문제를 막기 위해 추가).
 """
 
 from __future__ import annotations
@@ -211,6 +219,8 @@ def main() -> None:
             )
         else:
             out_file = None
+        failures_path = out_path.with_name(out_path.name + ".failures.jsonl") if out_path else None
+        failure_count = 0
         processed_since_reload = 0
         try:
             for (i, record), role in zip(todo, roles):
@@ -229,7 +239,28 @@ def main() -> None:
                     processed_since_reload = 0
 
                 t0 = time.monotonic()
-                result = judge.judge(record, role)
+                try:
+                    result = judge.judge(record, role)
+                except Exception as e:  # noqa: BLE001 - 레코드 하나의 실패로 520건 전체를 죽이지 않는다
+                    failure_count += 1
+                    print(f"[FAIL] {record.record_id}: {e}", file=sys.stderr)
+                    if failures_path:
+                        with open(failures_path, "a", encoding="utf-8") as ff:
+                            ff.write(
+                                json.dumps(
+                                    {"record_id": record.record_id, "error": str(e)},
+                                    ensure_ascii=False,
+                                )
+                                + "\n"
+                            )
+                    # 실패한 레코드가 남긴 상태(예: OOM 재시도 사다리 도중)를 다음
+                    # 레코드로 넘기지 않도록, hf+cuda면 모델을 통째로 새로 로드한다.
+                    if args.backend == "hf" and args.device.startswith("cuda"):
+                        print(f"[RELOAD] {record.record_id} 실패 후 모델을 다시 로드합니다", file=sys.stderr)
+                        judge.close()
+                        judge = build_judge(args)
+                        processed_since_reload = 0
+                    continue
                 elapsed = time.monotonic() - t0
                 processed_since_reload += 1
                 predictions[record.record_id] = result.label
@@ -252,6 +283,11 @@ def main() -> None:
                         + "\n"
                     )
                     out_file.flush()
+            if failure_count:
+                print(
+                    f"[요약] {failure_count}건 실패 (건너뜀). 상세: {failures_path}",
+                    file=sys.stderr,
+                )
         finally:
             if out_file:
                 out_file.close()

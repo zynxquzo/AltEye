@@ -73,6 +73,15 @@ for fast kernel with blocksize=64, falling back to slower implementation`
 `oom_retry_floor`(기본 64px) 밑으로 갈 때까지 계속 절반씩 줄이는 재시도 사다리로
 바꿨다. 상세: [docs/05_experiments.md](../../docs/05_experiments.md) 2-7/2-8절.
 
+## 재시도 사다리도 실패 — 레코드 단위 실패 허용으로 전환 (2026-09-27)
+
+`r36f5a82429`가 768→384→192→96px까지 4단계 재시도 전부 실패했다(96px에서도
+동일하게 OOM) — 이미지 해상도가 원인이 아니라는 뜻이다. 근본 원인은 아직
+못 찾았지만, 이런 레코드가 520건 안에 더 있으면 무인 실행이 불가능하므로
+`scripts/eval_zeroshot.py`가 레코드 하나의 실패로 전체가 죽지 않고
+`<output>.failures.jsonl`에 기록한 뒤 다음 레코드로 계속 진행하도록 바꿨다.
+상세: [docs/05_experiments.md](../../docs/05_experiments.md) 2-9절.
+
 ## 결과 표 (Kaggle 실행 후 채움)
 
 | 모델 | binary F1 | macro F1(7class) | weighted score | 비고 |
