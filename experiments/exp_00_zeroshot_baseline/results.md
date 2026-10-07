@@ -98,10 +98,12 @@ for fast kernel with blocksize=64, falling back to slower implementation`
 | 모델 | binary F1 | macro F1(7class) | weighted score | 비고 |
 |---|---|---|---|---|
 | 대회 베이스라인(제로샷 VLM, 참고용) | 0.687 | 0.513 | - | `data/raw/docs/베이스라인_20260917.md` |
-| Qwen2.5-VL-7B-Instruct (제로샷) | **0.479** | **0.091** | 0.285 | 519/520건 채점(2026-10-07 Kaggle, 4bit·768px·문맥 포함). 누락 1건 `r36f5a82429`는 alt 6,119자라 alt 500자 제한 후 별도 실행 예정 |
-| VARCO-VISION-2.0-1.7B (제로샷) | - | - | - | 1차 실행 폐기(`lm_head` 미연결로 출력 깨짐). `tie_lm_head_if_text_backbone_ties` 수정 후 10건 스모크 → 520건 대기 |
+| (기준) 전부 "부적절" 예측 | 0.497 | - | - | 상수 예측기 이론값(정답 부적절 172/520) |
+| Qwen2.5-VL-7B-Instruct (제로샷) | **0.478** | **0.091** | 0.285 | 520/520건(2026-10-07 Kaggle, 4bit·768px·문맥 포함). 519건 + `r36f5a82429`(alt 500자 제한 후 별도 실행) 병합 |
+| VARCO-VISION-2.0-1.7B (제로샷) | **0.491** | **0.095** | 0.293 | 520/520건. lm_head tie 수정 후 재실행(1차 실행은 폐기). 파싱 폴백 86건 |
 
-분석(예측 분포, 빈 alt 편향, 파일명형→무의미형 오분류)은 [docs/06_results_comparison.md](../../docs/06_results_comparison.md),
+두 모델 모두 이진 F1이 상수 예측기(0.497)와 같거나 낮다(제로샷 상태에서 적절/부적절 판별이 사실상 무정보).
+분석(예측 분포, 빈 alt 편향, 파일명형 오분류, VARCO의 라벨 문구 의존)은 [docs/06_results_comparison.md](../../docs/06_results_comparison.md),
 후속 문제 2건의 원인과 조치는 [docs/05_experiments.md](../../docs/05_experiments.md) 2-11절.
 
 ## Kaggle 실행 리소스 추정 (실측 아님 — 로컬 CPU 1건 353.6초를 GPU 배속으로 환산)
