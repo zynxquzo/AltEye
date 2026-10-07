@@ -22,7 +22,7 @@ Apache 2.0인 Qwen2.5-VL-7B-Instruct를 쓰는 쪽이 안전하다 — 비상업
 | exp_id | 가설 | 상태 |
 |---|---|---|
 | [exp_00_zeroshot_baseline](../experiments/exp_00_zeroshot_baseline/) | Qwen2.5-VL-7B/VARCO-VISION-2.0-1.7B 제로샷이 대회 베이스라인(macro-F1 0.513/이진 F1 0.687)과 비슷하거나 낮을 것 | 로컬 스모크 테스트(1건, 353.6초, 정답 일치) 완료 — 전체 520건은 Kaggle GPU(`notebooks/01_zeroshot_baseline.ipynb`)로 이관 |
-| [exp_01_context_ablation](../experiments/exp_01_context_ablation/) | heading_path/page_title 포함 시 무관형/불충분형 F1이 오를 것 | 실행 대기 (exp_00 Kaggle 실행 이후, 같은 노트북 5절 재사용) |
+| [exp_01_context_ablation](../experiments/exp_01_context_ablation/) | heading_path/page_title 포함 시 무관형/불충분형 F1이 오를 것 | **완료(2026-10-08): 가설 반증** — 문맥 제거 시 macro F1 0.091→0.117, 불충분형·무관형 F1도 상승 (2-12절) |
 | [exp_02_qlora_finetune](../experiments/exp_02_qlora_finetune/) | QLoRA 파인튜닝이 제로샷 대비 macro-F1/이진 F1을 올릴 것 | **실행 보류 — 사용자 승인 대기** (GPU 필요, Kaggle에서 실행) |
 | [exp_03_class_imbalance](../experiments/exp_03_class_imbalance/) | class-weighted loss가 소수 클래스 F1을 올릴 것 | 실행 대기 (exp_02 승인/완료 후) |
 
@@ -516,6 +516,26 @@ Kaggle 로그의 `[tie]` 메시지가 결정적 확인이다.
   가져다 쓰는 경향이 보인다. 두 모델 모두 이진 F1이 "전부 부적절" 상수 예측기(0.497) 수준이다.
   상세 비교와 해석은 [06_results_comparison.md](06_results_comparison.md).
 - **exp_00 상태: 완료**(두 모델 520건). 남은 실험은 exp_01(문맥 ablation, Qwen `--no-context`)과 exp_02.
+
+## 2-12. exp_01 문맥 ablation 결과: 문맥을 빼면 오히려 좋아졌다 (2026-10-08)
+
+**설정**: Qwen2.5-VL-7B, `--load-in-4bit --no-context --reload-every 25`, val 520건. 제거되는 것은
+`page_title`과 카테고리(`heading_path[0]`)뿐이고, `in_link`/링크 표시 텍스트/주변 텍스트는 유지된다.
+**결과**: 520/520건, 실패 0건, 55.7분.
+
+| 조건 | binary F1 | macro F1 | weighted | 적절 | 불충분형 | 무관형 |
+|---|---|---|---|---|---|---|
+| 문맥 포함 | 0.478 | 0.091 | 0.285 | 0.305 | 0.263 | 0.0 |
+| 문맥 미포함 | 0.492 | 0.117 | 0.305 | 0.396 | 0.300 | 0.045 |
+
+**가설**("문맥을 넣으면 무관형·불충분형 F1이 오른다")은 **반증**됐다. 예측이 달라진 113건 중 문맥 미포함만 맞은
+건 49, 문맥 포함만 맞은 건 18이다(부호검정 양측 p≈0.0002). 가장 큰 변화는 "적절" 예측이 98→127로 늘고
+무의미형이 198→168로 줄어든 것이다. 이 실험은 개입(프롬프트 토글)이라 "이 프롬프트에서 page_title/카테고리를
+빼면 결과가 이렇게 바뀐다"는 인과 주장은 가능하다. 다만 **한계**가 있다: (1) 모델 1개·프롬프트 1종·1회 실행(탐욕
+디코딩이라 결정적이지만 표본은 520건), (2) 빠진 문맥이 일부분(page_title+카테고리)이라 "문맥 전반이 해롭다"로
+일반화할 수 없다, (3) 개선 폭에도 불구하고 binary F1 0.492는 여전히 "전부 부적절" 상수 예측기(0.497)보다
+낮다. 왜 그런지는 확인하지 않았다(추정: page_title/카테고리 문구가 모델을 더 엄격한 판정으로 끌고 감 —
+미검증). 후속 가설은 07_error_analysis.md H7.
 
 ## 3. Kaggle 실행 전 보고할 것 (노트북 2절/3절)
 
