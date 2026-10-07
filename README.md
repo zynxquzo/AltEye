@@ -130,7 +130,7 @@ pytest
 | 4. 모델 선정 이유 | 완료 | [docs/04_model_selection.md](docs/04_model_selection.md) — Qwen2.5-VL-7B-Instruct 확정(`configs/model.yaml`), VARCO-VISION-2.0-1.7B 비교 실험용 2순위 |
 | 5. 실험 | 진행중 | [docs/05_experiments.md](docs/05_experiments.md) — 프롬프트/백엔드/파싱 구현 완료. 로컬 CPU 스모크 테스트로 파이프라인 검증(1건 353.6초, 정답 일치) 완료, 520건 전체 제로샷 평가(exp_00/01)와 QLoRA(exp_02/03)는 전부 **Kaggle Notebook** GPU(`notebooks/`)로 실행 — exp_02는 사용자 승인 대기. Kaggle 데이터 경로(`alteye-data`, CSV 전용) 정비 완료(2026-09-24). Kaggle 1차 실행 대형 이미지 OOM → 768px 상한 등 조치(2026-09-26). 2차 실행이 53번째 레코드에서 다시 OOM + val 52건 전부 "무의미형" 편향 발생 → JSON 파싱 그리디 매칭 버그 수정 + 원본 응답 로깅/디버그 이미지 저장/`--reload-every` 추가, 노트북 3-2절(60건 진단) 신설(2026-09-26). 원인 확정: `page_title` 스크레이핑 잔재(2.4만~4.4만자) → 프롬프트 정리 필터로 해결, 60건 진단 통과. **exp_00 제로샷 완료(2026-10-08): Qwen2.5-VL-7B binary F1 0.478 / macro F1 0.091, VARCO-1.7B 0.491 / 0.095** (둘 다 "전부 부적절" 상수 예측기 0.497 수준). 후속 문제 해결: alt 6,119자 1건 → alt 500자 제한, VARCO `lm_head` 미연결 → 조건부 tie 수정. 남은 것: exp_01 문맥 ablation, exp_02 QLoRA(승인 대기) |
 | 6. 성능 비교 | 진행중 | [docs/06_results_comparison.md](docs/06_results_comparison.md) — Qwen·VARCO 제로샷 결과와 오분류 패턴 기록, exp_01/exp_02 대기 |
-| 7. 오류 분석 | 미착수 | |
+| 7. 오류 분석 | 진행중 | [docs/07_error_analysis.md](docs/07_error_analysis.md) — exp_00 기준 8개 오류 유형 × 3사례, 정량 패턴(빈 alt 79% 적절/21% 불충분형 등), 8단계 가설 H1~H6. exp_01 결과로 보강 예정 |
 | 8. 개선 | 미착수 | |
 | 9. 최종 서비스화 | 미착수 | |
 
