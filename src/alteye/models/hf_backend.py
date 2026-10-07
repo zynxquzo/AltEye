@@ -48,6 +48,29 @@ from alteye.data.schema import KoAltQRecord
 from alteye.preprocessing.image_io import resolve_processed_image_path
 
 
+def tie_lm_head_if_text_backbone_ties(model) -> bool:
+    """텍스트 백본은 임베딩 공유(tie)인데 최상위 설정은 아니라서 lm_head가 랜덤 초기화되는 경우를 막는다.
+
+    2026-10-07 Kaggle에서 VARCO-VISION-2.0-1.7B가 `lm_head.weight | MISSING (newly
+    initialized)`로 로드돼 출력이 전부 깨진 텍스트였다. 이 모델은 최상위
+    `tie_word_embeddings=False`, `text_config.tie_word_embeddings=True`이고 체크포인트에
+    lm_head가 없다. Qwen2.5-VL-7B처럼 text_config가 공유가 아니면(lm_head가 체크포인트에
+    있음) 건드리지 않는다. 연결했으면 True를 반환한다.
+    """
+    config = model.config
+    text_config = getattr(config, "text_config", None)
+    if text_config is None or not getattr(text_config, "tie_word_embeddings", False):
+        return False
+    if getattr(config, "tie_word_embeddings", False):
+        return False
+    lm_head = getattr(model, "lm_head", None)
+    embeddings = model.get_input_embeddings()
+    if lm_head is None or embeddings is None:
+        return False
+    lm_head.weight = embeddings.weight
+    return True
+
+
 class HFVLMJudge(ConsistencyJudge):
     def __init__(
         self,
@@ -116,6 +139,8 @@ class HFVLMJudge(ConsistencyJudge):
         )
         if not load_in_4bit:
             self._model = self._model.to(device)
+        if tie_lm_head_if_text_backbone_ties(self._model):
+            print(f"[tie] {model_name}: lm_head를 임베딩에 연결했습니다", file=sys.stderr)
         self._model.eval()
 
     def _resolve_image(self, record: KoAltQRecord) -> Path:

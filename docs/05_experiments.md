@@ -1,6 +1,6 @@
 # 05. 실험
 
-**최종 수정일**: 2026-09-27
+**최종 수정일**: 2026-10-07
 **상태**: 진행중
 
 ## 사용 범위 확인 (04_model_selection.md 각주 반영, 정정)
@@ -475,6 +475,37 @@ OOM이 났던 것이다. 2-9절의 "텍스트 시퀀스 쪽으로 추정"이 맞
 `pytest` 26건 전부 통과. **다음 Kaggle 실행에서 확인할 것**: 이 7건이
 포함된 3-2절(또는 4절)을 재실행해 `.failures.jsonl`이 비는지, 즉 이
 조치로 이 레코드들이 실제로 성공 처리되는지 검증한다.
+
+## 2-11. exp_00 Qwen2.5-VL-7B 제로샷 520건 결과 + 두 가지 후속 문제 (2026-10-07)
+
+**Qwen 결과** (519/520건 채점, `--load-in-4bit`, 긴 변 768px, 문맥 포함):
+binary F1 **0.479**, macro F1(7class) **0.091**, weighted score 0.285. 라벨별 F1은 적절 0.306,
+불충분형 0.264, 무의미형 0.068, 나머지(파일명형·중복형·장식오용형·무관형) 0.0. 대회 베이스라인
+(0.687 / 0.513)보다 낮다. 지표 표와 분석은 [06_results_comparison.md](06_results_comparison.md).
+실패는 1건(`r36f5a82429`)뿐이었다(아래 1번).
+
+**1. 누락 1건 `r36f5a82429` — alt_text가 6,119자.** 이 레코드는 `page_title`이 18자로 정상이다.
+`alt_text`에 페이지 본문 전체가 들어 있어(정답 "적절") 프롬프트 시퀀스가 폭증했다. 2-10절의 `page_title`
+문제와 같은 유형이지만 필드가 다르다(`alt_text`에는 `page_title`과 달리 길이 제한이 없었다).
+조치: `prompts.py`의 `_truncate_alt()`로 프롬프트에 넣는 alt를 500자로 자르고 `… (총 N자, 이하 생략)`을
+붙인다. 공백 정리는 하지 않는다(alt는 내용 자체가 판정 대상이고 이미 `normalize_alt_text`를 거친다).
+규칙 기반 힌트(`has_filename_pattern` 등)는 자르기 전 원문으로 계산한다. 이 변경은 500자 초과 alt에만
+영향을 주므로 이미 기록된 519건은 다시 돌릴 필요가 없다. 노트북 4-1절이 이 한 건만 실행한다.
+
+**2. VARCO-VISION-2.0-1.7B 출력이 전부 깨진 텍스트.** 520건 실행 로그에서 `lm_head.weight | MISSING
+(newly initialized because missing from the checkpoint)`가 떴고, 출력은 태국어/중국어/`_else` 반복 같은
+쓰레기였다(JSON 파싱 전부 실패 → "불충분형" 폴백이라 예측도 전부 무의미). HF `config.json`을 확인하니
+최상위 `tie_word_embeddings=False`, `text_config.tie_word_embeddings=True`(백본 Qwen3)이고 체크포인트에는
+`lm_head`가 없다. 그래서 `lm_head`가 랜덤 초기화됐다. 조치: `hf_backend.py`의
+`tie_lm_head_if_text_backbone_ties()`가 "text_config는 공유인데 최상위는 아닌" 경우에만
+`lm_head.weight = 임베딩.weight`로 연결한다. **조건부인 이유**: Qwen2.5-VL-7B는 `text_config`가 공유가
+아니고 `lm_head`가 체크포인트에 있어, 무조건 연결하면 정상 가중치를 덮어써 망가진다. 이전 VARCO
+예측은 전부 폐기했다. **이 수정은 GPU 없이는 end-to-end 검증이 불가능**하다(가짜 모델 단위 테스트
+3건만 가능). 그래서 노트북 4-2절에서 10건 스모크(`[tie]` 로그, 정상 JSON, 라벨 다양성)를 통과한 뒤에만
+520건(4-3절)으로 간다. Kaggle의 transformers 버전이 로컬(4.57.6)과 달라 로컬에서 재현이 안 되므로
+Kaggle 로그의 `[tie]` 메시지가 결정적 확인이다.
+
+**로컬 검증**: `pytest` 31건 통과(`test_prompts.py` alt 제한 2건, `test_hf_tie.py` 3건 추가).
 
 ## 3. Kaggle 실행 전 보고할 것 (노트북 2절/3절)
 

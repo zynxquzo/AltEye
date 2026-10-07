@@ -38,3 +38,18 @@ def test_pathological_link_dest_is_also_cleaned():
 
     link_line = next(line for line in prompt.splitlines() if line.startswith("링크의 표시 텍스트:"))
     assert len(link_line) < 250
+
+
+def test_very_long_alt_is_truncated_with_total_length_note():
+    # 2026-10-07: val r36f5a82429는 alt_text가 6,119자(페이지 본문 전체)였다.
+    record = _record(alt_text="가" * 6119)
+    prompt = build_user_prompt(record, ImageRole.INFORMATIVE)
+    alt_line = next(line for line in prompt.splitlines() if line.startswith("alt 텍스트:"))
+    assert len(alt_line) < 600
+    assert "총 6119자" in alt_line
+
+
+def test_normal_alt_is_untouched():
+    record = _record(alt_text="정상 alt")
+    prompt = build_user_prompt(record, ImageRole.INFORMATIVE)
+    assert 'alt 텍스트: "정상 alt"' in prompt

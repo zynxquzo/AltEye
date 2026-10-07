@@ -57,6 +57,23 @@ def _clean_free_text(text: str, max_len: int = _MAX_FREE_TEXT_LEN) -> str:
     return normalized
 
 
+_MAX_ALT_LEN = 500
+
+
+def _truncate_alt(text: str, max_len: int = _MAX_ALT_LEN) -> str:
+    """프롬프트에 넣을 alt_text를 max_len자로 자르고, 잘렸으면 총 길이를 표시한다.
+
+    2026-10-07: val `r36f5a82429`는 alt_text가 6,119자(페이지 본문 전체)라 프롬프트
+    시퀀스가 폭증해 OOM으로 계속 실패했다(정답은 "적절"). page_title과 달리 alt는
+    내용 자체가 판정 대상이라 공백 정리가 아니라 길이 제한만 한다. 총 길이를 같이
+    알려줘서 모델이 "매우 긴 alt"라는 사실은 알 수 있게 한다. 규칙 기반 힌트
+    (파일명/반복 패턴)는 자르기 전 원문 기준으로 계산한다.
+    """
+    if len(text) <= max_len:
+        return text
+    return f"{text[:max_len].rstrip()}… (총 {len(text)}자, 이하 생략)"
+
+
 def build_user_prompt(
     record: KoAltQRecord,
     role: ImageRole,
@@ -91,7 +108,7 @@ def build_user_prompt(
 
     lines.append("")
     lines.append("[판정 대상]")
-    lines.append(f'alt 텍스트: "{record.alt_text}"')
+    lines.append(f'alt 텍스트: "{_truncate_alt(record.alt_text)}"')
     lines.append("")
     lines.append("위 alt 텍스트가 이 이미지·문맥에서 적절한지 7범주 중 하나로 판정하라.")
     return "\n".join(lines)
