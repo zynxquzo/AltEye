@@ -1,0 +1,13 @@
+exp_id: imp_03_filename_ext_rule
+stage: 8단계(개선)
+hypothesis: >
+  모델은 파일명 패턴을 알아보지만 라벨을 무의미형으로 잘못 고른다(Qwen 19/19). alt에 이미지 확장자가 있으면
+  파일명형으로 보정한다. 근거는 라벨링 가이드라인 정의이며 train 통계는 근거가 못 된다(train 파일명형 7건, 확장자
+  포함 1건).
+rule: consistency/postprocess.py filename_extension_rule (jpg|jpeg|png|gif|bmp|svg|webp)
+run_command: python scripts/score_predictions.py --predictions <예측.jsonl> --rules filename_ext
+execution_environment: 로컬(GPU 불필요, 기존 예측에 후처리)
+caveats:
+  - val의 확장자 alt 19건은 전부 한 페이지(조선총독부박물관 유리건판)다.
+  - 테스트 600건에는 확장자가 있는 alt가 0건이라 제출 성능에 영향이 없다.
+status: 완료 (오프라인, 2026-10-08)

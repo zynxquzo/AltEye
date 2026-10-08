@@ -23,6 +23,9 @@ Apache 2.0인 Qwen2.5-VL-7B-Instruct를 쓰는 쪽이 안전하다 — 비상업
 |---|---|---|
 | [exp_00_zeroshot_baseline](../experiments/exp_00_zeroshot_baseline/) | Qwen2.5-VL-7B/VARCO-VISION-2.0-1.7B 제로샷이 대회 베이스라인(macro-F1 0.513/이진 F1 0.687)과 비슷하거나 낮을 것 | 로컬 스모크 테스트(1건, 353.6초, 정답 일치) 완료 — 전체 520건은 Kaggle GPU(`notebooks/01_zeroshot_baseline.ipynb`)로 이관 |
 | [exp_01_context_ablation](../experiments/exp_01_context_ablation/) | heading_path/page_title 포함 시 무관형/불충분형 F1이 오를 것 | **완료(2026-10-08): 가설 반증** — 문맥 제거 시 macro F1 0.091→0.117, 불충분형·무관형 F1도 상승 (2-12절) |
+| [imp_01_empty_alt_hint](../experiments/imp_01_empty_alt_hint/) | 빈 alt를 "의도적으로 비운 것"이라고 프롬프트에 설명하면 빈 alt 레코드의 적절 재현율이 오른다 | Kaggle 실행 대기 (8단계, [08_improvements.md](08_improvements.md)) |
+| [imp_02_empty_alt_constraint](../experiments/imp_02_empty_alt_constraint/) | 빈 alt인데 적절/불충분형이 아닌 라벨이면 적절로 보정하면 macro F1이 오른다 | 완료(오프라인): macro 0.091→0.143, binary 0.478→0.456 |
+| [imp_03_filename_ext_rule](../experiments/imp_03_filename_ext_rule/) | alt에 이미지 확장자가 있으면 파일명형으로 보정 | 완료(오프라인): 파일명형 F1 0→1.0, 단 val 한 페이지 19건·테스트 0건이라 일반화 불가 |
 | [exp_02_qlora_finetune](../experiments/exp_02_qlora_finetune/) | QLoRA 파인튜닝이 제로샷 대비 macro-F1/이진 F1을 올릴 것 | **실행 보류 — 사용자 승인 대기** (GPU 필요, Kaggle에서 실행) |
 | [exp_03_class_imbalance](../experiments/exp_03_class_imbalance/) | class-weighted loss가 소수 클래스 F1을 올릴 것 | 실행 대기 (exp_02 승인/완료 후) |
 
@@ -536,6 +539,15 @@ Kaggle 로그의 `[tie]` 메시지가 결정적 확인이다.
 일반화할 수 없다, (3) 개선 폭에도 불구하고 binary F1 0.492는 여전히 "전부 부적절" 상수 예측기(0.497)보다
 낮다. 왜 그런지는 확인하지 않았다(추정: page_title/카테고리 문구가 모델을 더 엄격한 판정으로 끌고 감 —
 미검증). 후속 가설은 07_error_analysis.md H7.
+
+## 2-13. 8단계 개선 실험 (imp_01~03) 기록 (2026-10-08)
+
+오류 분석(07)의 가설 H1·H2를 실험으로 옮겼다. 실험 ID별 설정·결과는 `experiments/imp_*/`, 가설→시도→결과 서술과
+평가 위생 규칙(val은 변형당 1회, 규칙 근거는 train split만)은 [08_improvements.md](08_improvements.md).
+imp_01만 Kaggle GPU가 필요하고(노트북 5-1절, `--empty-alt-hint`), imp_02/03은 기존 예측에 후처리를 적용하는 오프라인
+실험이다(`scripts/score_predictions.py`, `scripts/rule_stats.py`). 구현: `consistency/postprocess.py`.
+핵심 사실: 빈 alt 규칙은 train 604건에서 예외 0건이나 binary F1을 낮추고(0.478→0.456) 테스트에서는 적용 범위가
+8%뿐이다. 파일명 확장자 규칙은 val 19건이 한 페이지 클러스터이고 테스트에는 0건이다.
 
 ## 3. Kaggle 실행 전 보고할 것 (노트북 2절/3절)
 

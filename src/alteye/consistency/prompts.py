@@ -59,6 +59,12 @@ def _clean_free_text(text: str, max_len: int = _MAX_FREE_TEXT_LEN) -> str:
 
 _MAX_ALT_LEN = 500
 
+_EMPTY_ALT_HINT = (
+    "(참고: alt가 빈 문자열이다. 이것은 '내용 없는 상투어'가 아니라 alt를 의도적으로 비운 것이다. "
+    "시스템 지침의 '빈 alt 썸네일' 규칙대로 판정하라: 이미지가 장식이거나 링크 텍스트가 목적지를 "
+    "알려주면 적절, 이미지에 링크 텍스트에 없는 정보가 있을 때만 불충분형.)"
+)
+
 
 def _truncate_alt(text: str, max_len: int = _MAX_ALT_LEN) -> str:
     """프롬프트에 넣을 alt_text를 max_len자로 자르고, 잘렸으면 총 길이를 표시한다.
@@ -78,6 +84,7 @@ def build_user_prompt(
     record: KoAltQRecord,
     role: ImageRole,
     include_context: bool = True,
+    empty_alt_hint: bool = False,
 ) -> str:
     """판정 대상 레코드를 프롬프트 텍스트로 조립.
 
@@ -85,6 +92,11 @@ def build_user_prompt(
     (05_experiments.md exp_01: 문맥 정보 포함 여부 ablation용).
     in_link/link_dest/context_text는 역할 판정과 CTA 규칙에 직결되는
     구조적 신호라 두 조건 모두에서 항상 포함한다.
+
+    empty_alt_hint=True(8단계 imp_01)면 alt가 빈 문자열일 때 그것이 "내용 없는 상투어"가 아니라
+    의도적으로 비운 alt라는 설명을 [판정 대상] 아래에 덧붙인다. 설명은 시스템 프롬프트에 이미 있는
+    가이드라인 규칙("빈 alt 썸네일")을 이 레코드에 적용하라고 가리킬 뿐, 새 판정 기준이나 학습
+    데이터 통계를 넣지 않는다. 기본값 False라 exp_00/exp_01 프롬프트는 바뀌지 않는다.
     """
     lines = ["[문맥]"]
     if include_context:
@@ -109,6 +121,8 @@ def build_user_prompt(
     lines.append("")
     lines.append("[판정 대상]")
     lines.append(f'alt 텍스트: "{_truncate_alt(record.alt_text)}"')
+    if empty_alt_hint and not record.alt_text.strip():
+        lines.append(_EMPTY_ALT_HINT)
     lines.append("")
     lines.append("위 alt 텍스트가 이 이미지·문맥에서 적절한지 7범주 중 하나로 판정하라.")
     return "\n".join(lines)

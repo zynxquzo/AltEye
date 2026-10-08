@@ -1,0 +1,10 @@
+exp_id: imp_02_empty_alt_constraint
+stage: 8단계(개선)
+hypothesis: >
+  빈 alt의 정답은 train split 604건에서 적절 81% / 불충분형 19%뿐(그 외 0건)이다. 빈 alt에 이 둘 밖의 라벨이
+  나오면 적절로 보정하면 macro F1이 오른다. (모델 개선이 아니라 데이터 분포를 이용한 후처리)
+rule: consistency/postprocess.py constrain_empty_alt (fallback = 적절, train 다수 라벨, 평가 전에 고정)
+evidence_command: python scripts/rule_stats.py   # train split만 사용
+run_command: python scripts/score_predictions.py --predictions <예측.jsonl> --rules empty_alt
+execution_environment: 로컬(GPU 불필요, 기존 예측에 후처리)
+status: 완료 (오프라인, 2026-10-08)

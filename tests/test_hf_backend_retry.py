@@ -25,6 +25,7 @@ def _make_judge(tmp_path: Path, oom_retry_floor: int = 64) -> tuple[HFVLMJudge, 
     judge.images_dir = None
     judge.raw_images_dir = None
     judge.include_context = True
+    judge.empty_alt_hint = False
     judge.raw_response_log = None
     judge.debug_image_dir = None
     judge.max_image_side = 768

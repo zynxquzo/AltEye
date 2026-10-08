@@ -70,6 +70,7 @@ def build_judge(args: argparse.Namespace) -> ConsistencyJudge:
             images_dir=args.processed_images_dir,
             raw_images_dir=args.raw_images_dir,
             include_context=not args.no_context,
+            empty_alt_hint=args.empty_alt_hint,
             device=args.device,
             dtype=torch.float16 if args.device.startswith("cuda") else torch.float32,
             load_in_4bit=args.load_in_4bit,
@@ -134,6 +135,11 @@ def main() -> None:
         "--no-context",
         action="store_true",
         help="exp_01: heading_path/page_title을 프롬프트에서 제외 (문맥 ablation)",
+    )
+    parser.add_argument(
+        "--empty-alt-hint",
+        action="store_true",
+        help="hf backend 전용(8단계 imp_01): alt가 빈 문자열인 레코드에 \"의도적으로 비운 alt\"라는 설명을 프롬프트에 덧붙인다",
     )
     parser.add_argument("--device", default="cpu", help="hf backend 전용 (예: cuda:0, Colab GPU)")
     parser.add_argument(

@@ -78,6 +78,7 @@ class HFVLMJudge(ConsistencyJudge):
         images_dir: Path | str | None = None,
         raw_images_dir: Path | str | None = None,
         include_context: bool = True,
+        empty_alt_hint: bool = False,
         device: str = "cpu",
         dtype: torch.dtype = torch.float32,
         max_new_tokens: int = 200,
@@ -91,6 +92,7 @@ class HFVLMJudge(ConsistencyJudge):
         self.images_dir = Path(images_dir) if images_dir else None
         self.raw_images_dir = Path(raw_images_dir) if raw_images_dir else None
         self.include_context = include_context
+        self.empty_alt_hint = empty_alt_hint
         self.device = device
         # 원본 모델 응답 텍스트를 그대로 남긴다 — parse_judge_response가 JSON
         # 파싱에 실패해 텍스트 스캔/기본값으로 넘어갈 때, 실제로 모델이 뭐라고
@@ -222,7 +224,9 @@ class HFVLMJudge(ConsistencyJudge):
 
     def judge(self, record: KoAltQRecord, role) -> JudgeResult:
         image_path = self._resolve_image(record)
-        user_prompt = build_user_prompt(record, role, include_context=self.include_context)
+        user_prompt = build_user_prompt(
+            record, role, include_context=self.include_context, empty_alt_hint=self.empty_alt_hint
+        )
         side = self.max_image_side or max(Image.open(image_path).size)
         text = None
         attempt = 0

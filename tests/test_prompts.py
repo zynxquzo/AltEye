@@ -53,3 +53,22 @@ def test_normal_alt_is_untouched():
     record = _record(alt_text="정상 alt")
     prompt = build_user_prompt(record, ImageRole.INFORMATIVE)
     assert 'alt 텍스트: "정상 alt"' in prompt
+
+
+def test_empty_alt_hint_is_off_by_default():
+    prompt = build_user_prompt(_record(alt_text=""), ImageRole.FUNCTIONAL)
+    assert "의도적으로 비운" not in prompt
+
+
+def test_empty_alt_hint_added_only_for_empty_alt_when_enabled():
+    empty = build_user_prompt(_record(alt_text=""), ImageRole.FUNCTIONAL, empty_alt_hint=True)
+    assert "의도적으로 비운" in empty
+    assert "빈 alt 썸네일" in empty
+    filled = build_user_prompt(_record(alt_text="현충원"), ImageRole.FUNCTIONAL, empty_alt_hint=True)
+    assert "의도적으로 비운" not in filled
+
+
+def test_empty_alt_hint_changes_nothing_else():
+    base = build_user_prompt(_record(alt_text=""), ImageRole.FUNCTIONAL)
+    hinted = build_user_prompt(_record(alt_text=""), ImageRole.FUNCTIONAL, empty_alt_hint=True)
+    assert [l for l in hinted.splitlines() if "의도적으로 비운" not in l] == base.splitlines()
