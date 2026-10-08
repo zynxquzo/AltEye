@@ -34,6 +34,30 @@ from alteye.preprocessing.text import (
 )
 
 
+DEFAULT_VAL_IDS = Path(__file__).resolve().parents[1] / "configs" / "splits" / "val_ids.json"
+
+
+def fixed_split(labeled, val_ids):
+    """저장된 val record_id 목록으로 분할 결과를 만든다. 목록의 ID가 데이터에 없으면 즉시 실패한다."""
+    from types import SimpleNamespace
+
+    val_set = set(val_ids)
+    known = {r.record_id for r, _ in labeled}
+    missing = val_set - known
+    if missing:
+        raise SystemExit(f"고정 val 목록의 {len(missing)}개 ID가 데이터에 없음(예: {sorted(missing)[:3]}) -> 데이터 버전 확인")
+    val_idx = [i for i, (r, _) in enumerate(labeled) if r.record_id in val_set]
+    train_idx = [i for i, (r, _) in enumerate(labeled) if r.record_id not in val_set]
+    return SimpleNamespace(
+        train_idx=train_idx,
+        val_idx=val_idx,
+        seed="fixed",
+        record_val_fraction=len(val_idx) / len(labeled),
+        max_label_ratio_drift=float("nan"),
+    )
+
+
+
 def process_all_images(records, images_dir: Path, out_images_dir: Path):
     results = []
     for r in records:
@@ -68,6 +92,13 @@ def main() -> None:
     parser.add_argument("--raw-dir", default=None, help="기본값: data/raw/<split>")
     parser.add_argument("--out-dir", default=None, help="기본값: data/processed/<split>")
     parser.add_argument("--val-size", type=float, default=0.2)
+    parser.add_argument(
+        "--val-ids",
+        default=str(DEFAULT_VAL_IDS),
+        help="train split에서 val로 쓸 record_id 목록(JSON). 파일이 있으면 라벨 기반 분할을 다시 하지 않고 이 목록을 쓴다. "
+        "라벨이 수정되면 분할이 달라져 이전 실험과 비교할 수 없게 되기 때문(configs/splits/val_ids.json 참고)",
+    )
+    parser.add_argument("--recompute-split", action="store_true", help="고정 val 목록을 무시하고 분할을 새로 계산한다")
     args = parser.parse_args()
 
     raw_dir = Path(args.raw_dir) if args.raw_dir else Path("data/raw") / args.split
@@ -98,7 +129,13 @@ def main() -> None:
     if labeled:
         groups = [r.page_url for r, _ in labeled]
         labels = [r.label.value for r, _ in labeled]
-        split_result = group_stratified_split(groups, labels, val_size=args.val_size)
+        val_ids_path = Path(args.val_ids)
+        if args.split == "train" and not args.recompute_split and val_ids_path.exists():
+            split_result = fixed_split(labeled, json.loads(val_ids_path.read_text(encoding="utf-8"))["val_ids"])
+            print()
+            print(f"[고정 분할] {val_ids_path} 의 val {len(split_result.val_idx)}건을 그대로 사용(라벨 기반 재분할 안 함)")
+        else:
+            split_result = group_stratified_split(groups, labels, val_size=args.val_size)
 
         assert verify_no_group_leakage(groups, split_result.train_idx, split_result.val_idx), (
             "page_url 누출 발견 -> 분할 로직 확인 필요"
