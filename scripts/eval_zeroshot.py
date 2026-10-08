@@ -114,6 +114,34 @@ def open_for_append(path: Path):
     return open(path, "a", encoding="utf-8")
 
 
+def resource_line() -> str:
+    """호스트 RAM과 GPU 메모리 사용량 한 줄. 세션이 메시지 없이 죽을 때 마지막 [MEM] 줄이 단서가 된다.
+
+    2026-10-08: Kaggle 노트북 세션이 실행 도중 메시지 없이 3번 종료됐다. 호스트 RAM 부족(커널 강제 종료)인지,
+    GPU 메모리인지, 플랫폼 쪽 문제인지 구분하려고 추가했다. psutil/torch가 없으면 있는 것만 출력한다.
+    """
+    parts = []
+    try:
+        import psutil
+
+        vm = psutil.virtual_memory()
+        rss = psutil.Process().memory_info().rss / 2**30
+        parts.append(f"rss={rss:.1f}GiB ram_avail={vm.available / 2**30:.1f}/{vm.total / 2**30:.1f}GiB")
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        import torch
+
+        if torch.cuda.is_available():
+            parts.append(
+                f"gpu_alloc={torch.cuda.memory_allocated() / 2**30:.1f}GiB "
+                f"gpu_reserved={torch.cuda.memory_reserved() / 2**30:.1f}GiB"
+            )
+    except Exception:  # noqa: BLE001
+        pass
+    return " ".join(parts)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="AltEye 제로샷 베이스라인 평가")
     parser.add_argument("--backend", choices=["dummy", "ollama", "hf"], default="dummy")
@@ -243,6 +271,7 @@ def main() -> None:
                     judge.close()
                     judge = build_judge(args)
                     processed_since_reload = 0
+                    print(f"[MEM] 재로드 직후 {resource_line()}", file=sys.stderr)
 
                 t0 = time.monotonic()
                 try:
@@ -275,6 +304,8 @@ def main() -> None:
                     f"({elapsed:.1f}s)",
                     file=sys.stderr,
                 )
+                if args.backend == "hf" and len(predictions) % 10 == 0:
+                    print(f"[MEM] {len(predictions)}건째 {resource_line()}", file=sys.stderr)
                 if out_file:
                     out_file.write(
                         json.dumps(

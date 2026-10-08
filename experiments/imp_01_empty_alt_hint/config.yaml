@@ -9,16 +9,20 @@ seed: 42
 execution_environment: Kaggle GPU (notebooks/01_zeroshot_baseline.ipynb 5-1절)
 data:
   metadata: data/processed/train/val_only.jsonl
+run_design: >
+  옵션이 빈 alt 레코드의 프롬프트만 바꾸므로 520건 전체 대신 빈 alt 147건 + 빈 alt가 아닌 대조군 30건만 실행하고,
+  나머지는 exp_00 예측을 재사용한다(Kaggle 세션 종료 3회로 노출 시간을 줄이기 위함, 08_improvements.md 1절).
 runs:
-  - run_id: qwen25vl_empty_alt_hint
+  - run_id: qwen25vl_empty_alt_hint_empty147
+    metadata: val_imp01_empty.jsonl   # val_only.jsonl 중 alt가 빈 레코드 147건 (노트북 5-1절이 생성)
     command: >
       python scripts/eval_zeroshot.py --backend hf --model Qwen/Qwen2.5-VL-7B-Instruct
       --device cuda:0 --load-in-4bit --reload-every 25 --empty-alt-hint
-      --metadata data/processed/train/val_only.jsonl
-      --processed-images-dir data/processed/train/images
-      --raw-images-dir data/raw/train/images
-      --output predictions_imp01_empty_alt_hint.jsonl
+      --metadata val_imp01_empty.jsonl --processed-images-dir data/processed/train/images
+      --raw-images-dir data/raw/train/images --output predictions_imp01_empty.jsonl
+  - run_id: qwen25vl_empty_alt_hint_control30
+    metadata: val_imp01_control.jsonl # 빈 alt가 아닌 앞 30건. exp_00 예측과 같아야 한다(비결정성 확인)
+    output: predictions_imp01_control.jsonl
 adoption_criteria: >
-  빈 alt 147건에서 무의미형·무관형 예측이 줄고 적절 재현율이 오른다. 빈 alt가 아닌 373건의 예측은 거의 바뀌지
-  않아야 한다(부작용 확인).
+  빈 alt 147건에서 무의미형·무관형 예측이 줄고 적절 재현율이 오른다. 대조군 30건의 예측은 exp_00과 (거의) 같아야 한다.
 status: 실행 대기 (Kaggle)
