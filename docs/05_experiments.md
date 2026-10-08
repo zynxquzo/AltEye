@@ -23,7 +23,7 @@ Apache 2.0인 Qwen2.5-VL-7B-Instruct를 쓰는 쪽이 안전하다 — 비상업
 |---|---|---|
 | [exp_00_zeroshot_baseline](../experiments/exp_00_zeroshot_baseline/) | Qwen2.5-VL-7B/VARCO-VISION-2.0-1.7B 제로샷이 대회 베이스라인(macro-F1 0.513/이진 F1 0.687)과 비슷하거나 낮을 것 | 로컬 스모크 테스트(1건, 353.6초, 정답 일치) 완료 — 전체 520건은 Kaggle GPU(`notebooks/01_zeroshot_baseline.ipynb`)로 이관 |
 | [exp_01_context_ablation](../experiments/exp_01_context_ablation/) | heading_path/page_title 포함 시 무관형/불충분형 F1이 오를 것 | **완료(2026-10-08): 가설 반증** — 문맥 제거 시 macro F1 0.091→0.117, 불충분형·무관형 F1도 상승 (2-12절) |
-| [imp_01_empty_alt_hint](../experiments/imp_01_empty_alt_hint/) | 빈 alt를 "의도적으로 비운 것"이라고 프롬프트에 설명하면 빈 alt 레코드의 적절 재현율이 오른다 | Kaggle 실행 대기 (8단계, [08_improvements.md](08_improvements.md)) |
+| [imp_01_empty_alt_hint](../experiments/imp_01_empty_alt_hint/) | 빈 alt를 "의도적으로 비운 것"이라고 프롬프트에 설명하면 빈 alt 레코드의 적절 재현율이 오른다 | **실패(2026-10-08)**: 빈 alt 147건에서 적절 예측 0→2건뿐, 무관형으로 이동 ([08_improvements.md](08_improvements.md)) |
 | [imp_02_empty_alt_constraint](../experiments/imp_02_empty_alt_constraint/) | 빈 alt인데 적절/불충분형이 아닌 라벨이면 적절로 보정하면 macro F1이 오른다 | 완료(오프라인): macro 0.091→0.143, binary 0.478→0.456 |
 | [imp_03_filename_ext_rule](../experiments/imp_03_filename_ext_rule/) | alt에 이미지 확장자가 있으면 파일명형으로 보정 | 완료(오프라인): 파일명형 F1 0→1.0, 단 val 한 페이지 19건·테스트 0건이라 일반화 불가 |
 | [exp_02_qlora_finetune](../experiments/exp_02_qlora_finetune/) | QLoRA 파인튜닝이 제로샷 대비 macro-F1/이진 F1을 올릴 것 | **실행 보류 — 사용자 승인 대기** (GPU 필요, Kaggle에서 실행) |
@@ -563,6 +563,8 @@ metrics"에도 들어가지지 않아 원인을 확인하지 못했다(세션이
 2. imp_01의 실행 범위를 줄였다: 옵션이 빈 alt 레코드의 프롬프트만 바꾸므로 520건 대신 빈 alt 147건(약 15분) + 대조군
    30건(약 3분)만 돌리고 나머지는 exp_00 예측을 재사용한다. 한계와 대조군의 목적은 [08_improvements.md](08_improvements.md) 1절.
 3. 결과 파일을 셀이 끝날 때마다 바로 다운로드하도록 노트북에 안내했다(세션이 죽으면 `/kaggle/working`이 사라진다).
+
+**추가 증거(같은 날 imp_01 빈 alt 147건 실행)**: 첫 실행은 끝까지 완료됐고 `[MEM]`은 내내 여유로웠다(`rss`=5.2GiB, `ram_avail`=25/31GiB, `gpu_alloc`=5.8GiB, 재로드 직후에도 동일). 즉 **호스트 RAM 부족이나 GPU 메모리 부족은 이 실행 동안은 원인이 아니었다.** 세션은 첫 셀이 끝난 직후 두 번째 셀(대조군)의 초반에 또 종료됐다. 두 번째 프로세스가 모델을 새로 로드하는 순간의 호스트 메모리 순간 최대치, 또는 연속 실행에 따른 플랫폼 쪽 종료가 후보지만 둘 다 미검증이다. 예측 파일도 이때 잃었다. 교훈: 셀이 끝나면 **다음 셀을 실행하기 전에** 결과 파일을 먼저 다운로드한다.
 
 **아직 모르는 것**: 종료가 어느 시점(몇 분 후)에 일어나는지, 마지막 `[MEM]` 값이 무엇인지. 다음 실행에서 이 로그로
 원인을 좁힌다. 호스트 RAM이 원인이면 모델 재로드(`--reload-every`)가 호스트 메모리를 회수하지 못하는 누수 가능성이 있고, 그

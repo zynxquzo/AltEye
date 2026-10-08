@@ -25,4 +25,4 @@ runs:
     output: predictions_imp01_control.jsonl
 adoption_criteria: >
   빈 alt 147건에서 무의미형·무관형 예측이 줄고 적절 재현율이 오른다. 대조군 30건의 예측은 exp_00과 (거의) 같아야 한다.
-status: 실행 대기 (Kaggle)
+status: 완료 — 실패, 채택 안 함 (2026-10-08, results.md 참고)

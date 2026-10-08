@@ -1,14 +1,17 @@
 # imp_01_empty_alt_hint — 결과
 
-상태: **Kaggle 실행 대기.** 구현은 `consistency/prompts.py`(`empty_alt_hint`), 실행은 노트북 5-1절.
-비교 기준은 exp_00 Qwen(문맥 포함, binary 0.478 / macro 0.091). 채점은
-`python scripts/score_predictions.py --predictions predictions_qwen25vl.jsonl predictions_qwen25vl_r36.jsonl predictions_imp01_empty.jsonl` (exp_00 파일 뒤에 imp_01 파일을 합쳐 520건).
+상태: **완료 — 실패(채택 안 함)** (2026-10-08, Kaggle, 빈 alt 147건만 실행)
 
-| 항목 | exp_00 | imp_01 |
+예측 파일은 세션 종료로 보존하지 못했다. 아래는 실행 로그의 채점 출력에서 역산한 값이다.
+
+| 같은 빈 alt 147건 (정답 적절 107 / 불충분형 40) | exp_00 | imp_01 |
 |---|---|---|
-| binary F1 | 0.478 | (대기) |
-| macro F1 | 0.091 | (대기) |
-| 빈 alt 147건 예측 분포 | 무의미형 119 / 무관형 19 / 불충분형 9 | (대기) |
-| 대조군 30건(빈 alt 아님) 중 exp_00과 예측이 다른 수 | - | (대기, 0이어야 정상) |
+| "적절"로 예측한 건수 | 0 | 2 (둘 다 정답) |
+| 적절 F1 | 0.0 | 0.037 |
+| binary F1 | 0.428 | 0.432 |
 
-가설·근거·채택 기준은 [docs/08_improvements.md](../../docs/08_improvements.md) 1절.
+- 마지막 25건 중 22건이 무관형. 모델이 무의미형에서 무관형으로 옮겨갔을 뿐 적절로 가지 않았다. 이유는 근거 문장을 못 봐서 미검증.
+- 대조군 30건은 세션 종료로 실행하지 못했다(imp_01 미채택이라 필요 없어짐).
+- 채택 기준("빈 alt에서 무의미형·무관형이 줄고 적절 재현율이 오른다") 미충족.
+
+상세: [docs/08_improvements.md](../../docs/08_improvements.md) 1절.
