@@ -1,6 +1,6 @@
 # 03. 전처리
 
-**최종 수정일**: 2026-10-08
+**최종 수정일**: 2026-10-27
 **상태**: 완료 (이미지 정규화, 텍스트 정규화/패턴 피처, HeuristicRoleClassifier
 재검토, train/val 분할까지 1차 완료. 클래스 불균형 대응은 후속 단계로 이관)
 
@@ -347,6 +347,11 @@ GPU 비용(약 3시간 이상)이 크고, 바뀐 라벨이 val에서 5건뿐이�
   val 라벨 분포(v0.8→v1.0): 적절 348→343, 불충분형 123→127, 중복형 9→10, 나머지 동일.
 - **재현**: `records_processed.jsonl` md5 `ca8d9e9c9a48e23f2f373cdc042d8b57`(v1.0 라벨, 고정 val). 이전 산출물은
   `records_processed_v0.8labels.jsonl`로 보관했다.
+
+**2차 업데이트 (2026-10-27, 가이드라인 v1.1)**: 2026-10-13 업데이트로 학습 라벨 23건(무관형 → 적절/불충분형/무의미형)이 더 바뀌었다. 고정 분할 덕분에
+`preprocess_data.py`를 새 라벨로 다시 돌려도 val/train ID가 그대로였고(바뀐 필드는 `label` 23건뿐), 라벨 분포(val)만 달라졌다(적절 343→348, 무관형 9→4).
+고정 분할이 없었다면 두 번째 업데이트에서도 val이 다시 바뀌었을 것이다. 새 md5: `records_processed.jsonl` `3df77a257fc8da94431ceb7a30c90ffc`(이전 산출물은
+`records_processed_v1.0labels.jsonl`). 상세는 05_experiments.md 2-16절.
 
 ## 다음 단계로 넘기는 것 (→ 04_model_selection.md / 05_experiments.md)
 

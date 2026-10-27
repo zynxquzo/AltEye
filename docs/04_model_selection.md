@@ -194,7 +194,7 @@ ollama_model_name: "alteye-qwen25vl"
 - 베이스라인 제로샷 평가: Qwen2.5-VL-7B-Instruct, VARCO-VISION-2.0-1.7B
   두 후보 모두 제로샷으로 평가셋(train val 520건 또는 별도 held-out)에
   돌려 `data/raw/docs/베이스라인_20260917.md`의 macro-F1 0.513 / 이진
-  F1 0.687과 비교
+  F1 0.687과 비교(2026-10-13 대회 측이 기준선을 0.566 / 0.689로 갱신했다. 05_experiments.md 2-16절)
 - `configs/prompts/`에 2-3절 프롬프트 템플릿 실제 작성(role 힌트,
   heading_path, 패턴 플래그 포함 버전 vs 미포함 버전 ablation)
 - QLoRA `target_modules`를 Qwen2.5-VL 실제 아키텍처(q_proj/v_proj 등)에
