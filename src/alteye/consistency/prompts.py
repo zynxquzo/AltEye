@@ -36,6 +36,8 @@ _ROLE_HINT_KO = {
 PROMPT_VERSION_FILES = {
     "v0.8": "system_instructions.md",
     "v1.1": "system_instructions_v1.1.md",
+    # 파인튜닝(exp_02)용 압축 프롬프트. 학습과 추론이 같은 프롬프트를 써야 해서 여기에 등록한다.
+    "ft_compact": "system_compact_ft.md",
 }
 
 
@@ -44,6 +46,20 @@ def load_system_instructions(prompt_dir: Path | None = None, version: str = "v0.
         raise ValueError(f"알 수 없는 프롬프트 버전: {version} (가능: {', '.join(PROMPT_VERSION_FILES)})")
     path = (prompt_dir or _PROMPT_DIR) / PROMPT_VERSION_FILES[version]
     return path.read_text(encoding="utf-8")
+
+
+def build_chat_messages(system_instructions: str, user_prompt: str) -> list[dict]:
+    """시스템 프롬프트 + (이미지, 사용자 프롬프트) 메시지. 학습(exp_02)과 추론이 반드시 같은 메시지를 쓰도록 한 곳에 둔다."""
+    return [
+        {"role": "system", "content": [{"type": "text", "text": system_instructions}]},
+        {
+            "role": "user",
+            "content": [
+                {"type": "image"},
+                {"type": "text", "text": user_prompt},
+            ],
+        },
+    ]
 
 
 _WHITESPACE_RE = re.compile(r"\s+")

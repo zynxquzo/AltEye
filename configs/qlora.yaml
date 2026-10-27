@@ -1,50 +1,42 @@
-# QLoRA 파인튜닝 설정 (04_model_selection.md에서 base_model 확정,
-# target_modules는 이 개정에서 채움 — 데이터/배치 관련 값은 여전히
-# 실측 전 추정치이니 05_experiments.md exp_02 실행 후 조정)
-# 실행 환경: Kaggle Notebook 무료 T4 (2026-09-20 확정, 별도 유료 GPU 서버 사용 안 함)
+# QLoRA 파인튜닝 설정 (exp_02). base_model은 configs/model.yaml (Qwen/Qwen2.5-VL-7B-Instruct, 04_model_selection.md).
+# 실행 환경: Kaggle Notebook 무료 T4 (2026-09-20 확정). 학습 코드는 src/alteye/training/, 실행은 scripts/train_qlora.py.
+# 2026-10-27 개정: 설계 결정(압축 프롬프트, 512px, 벤치마크 후 epoch 확정)과 T4 제약(bf16 미지원)을 반영했다.
 lora:
   r: 16
   alpha: 32
   dropout: 0.05
-  # Qwen2.5-VL의 언어 디코더는 Qwen2.5 LLM 아키텍처를 그대로 쓴다(비전
-  # 인코더/커넥터는 LoRA 대상에서 제외 — 소량 데이터로 비전 백본까지
-  # 흔들면 과적합 위험이 커진다는 04_model_selection.md 2-2절 판단과
-  # 일치). Qwen2/Qwen2.5 계열 공개 QLoRA 예제에서 표준적으로 쓰는
-  # attention + MLP 투영 전체를 대상으로 한다.
-  target_modules:
-    - "q_proj"
-    - "k_proj"
-    - "v_proj"
-    - "o_proj"
-    - "gate_proj"
-    - "up_proj"
-    - "down_proj"
+  # 대상 모듈은 src/alteye/training/lora.py의 정규식으로 지정한다: 언어 디코더의 q/k/v/o_proj + gate/up/down_proj.
+  # Qwen2.5-VL의 비전 블록도 gate_proj/up_proj/down_proj라는 같은 이름을 쓰기 때문에, 이름 목록으로 지정하면
+  # 비전 MLP에까지 LoRA가 붙는다. 소량 데이터로 비전 백본까지 흔들면 과적합 위험이 커진다는 04_model_selection.md
+  # 2-2절 판단에 따라 경로에 `visual`이 들어간 모듈은 제외한다(tests/test_training_tiny.py로 확인).
 
 quantization:
   load_in_4bit: true
-  bnb_4bit_compute_dtype: "bfloat16"
+  # T4(compute capability 7.5)는 bf16을 지원하지 않는다. 이전 값 "bfloat16"은 T4에서 느리거나 실패하므로 float16.
+  bnb_4bit_compute_dtype: "float16"
   bnb_4bit_quant_type: "nf4"
 
 training:
-  num_train_epochs: 3
-  per_device_train_batch_size: 1
+  # 벤치마크(scripts/train_qlora.py --benchmark)로 step당 시간을 잰 뒤 확정한다. 아래 값은 잠정값.
+  num_train_epochs: 2
+  per_device_train_batch_size: 1      # 배치 크기 1만 지원(T4 메모리). effective batch = 1 x grad_accum
   gradient_accumulation_steps: 8
   learning_rate: 2.0e-4
-  eval_strategy: "epoch"
-  metric_for_best_model: "macro_f1_7class"
-  greater_is_better: true
-  class_weighted_loss: true   # 클래스 불균형 대응
+  warmup_ratio: 0.03
+  weight_decay: 0.0
+  max_grad_norm: 1.0
+  class_weighted_loss: false          # exp_02는 가중치 없음. exp_03에서 토글(아직 미구현, true면 학습 스크립트가 중단한다)
   seed: 42
-  # Kaggle 세션 중단 대비 체크포인트(exp_02_qlora_finetune/config.yaml
-  # resource_estimate.risk 참고). epoch 끝뿐 아니라 step 단위로도 저장해,
-  # 세션이 epoch 중간에 끊겨도 최근 체크포인트에서 재개할 수 있게 한다.
-  save_strategy: "steps"
-  save_steps: 50              # 3 epoch 총 약 705 step 기준, 약 14회 저장
-  save_total_limit: 3         # 디스크 절약: 최근 3개만 보관
-  output_dir: "/kaggle/working/checkpoints"  # Kaggle 실행 시 경로. 로컬/Colab이면 notebooks/02에서 오버라이드
+  # Kaggle 세션이 실행 도중 종료된 적이 있어(05_experiments.md 2-14) 25스텝(약 200샘플)마다 저장하고 최근 2개만 보관한다.
+  # 체크포인트 하나는 어댑터 + 옵티마이저 상태라 수백 MB다. 한 번 실행이 끝날 때마다 다운로드해 둘 것.
+  save_steps: 25
+  save_total_limit: 2
+  output_dir: "/kaggle/working/checkpoints"
+  # 체크포인트 선택·조기 종료에 val을 쓰지 않는다(val 누수 방지). epoch 수는 벤치마크 시간 예산으로만 정하고,
+  # 학습이 끝난 뒤 val 520건을 한 번만 채점한다.
 
 data:
-  train_split: 0.8
-  val_split: 0.1
-  test_split: 0.1
-  upsample_minority_classes: true
+  # train split 1,880건(configs/splits/val_ids.json의 val 520건을 제외). val은 학습에 쓰지 않는다.
+  system_prompt_version: "ft_compact"   # configs/prompts/system_compact_ft.md (약 250토큰). 학습·추론이 같은 프롬프트를 쓴다.
+  max_image_side: 512                   # 이미지 토큰 평균 120개(768px는 191개). 평가도 같은 512px로 한다.
+  max_seq_len: 2048                     # 이 길이를 넘는 예제는 한 번만 걸러내고 manifest에 기록한다.

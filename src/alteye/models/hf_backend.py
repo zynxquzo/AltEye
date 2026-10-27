@@ -43,9 +43,9 @@ from transformers import AutoModelForImageTextToText, AutoProcessor, BitsAndByte
 
 from alteye.consistency.base import ConsistencyJudge, JudgeResult
 from alteye.consistency.parsing import parse_judge_response
-from alteye.consistency.prompts import build_user_prompt, load_system_instructions
+from alteye.consistency.prompts import build_chat_messages, build_user_prompt, load_system_instructions
 from alteye.data.schema import KoAltQRecord
-from alteye.preprocessing.image_io import resolve_processed_image_path
+from alteye.preprocessing.image_io import load_rgb_resized, resolve_processed_image_path
 
 
 def tie_lm_head_if_text_backbone_ties(model) -> bool:
@@ -80,6 +80,7 @@ class HFVLMJudge(ConsistencyJudge):
         include_context: bool = True,
         empty_alt_hint: bool = False,
         prompt_version: str = "v0.8",
+        adapter_path: Path | str | None = None,
         device: str = "cpu",
         dtype: torch.dtype = torch.float32,
         max_new_tokens: int = 200,
@@ -95,6 +96,7 @@ class HFVLMJudge(ConsistencyJudge):
         self.include_context = include_context
         self.empty_alt_hint = empty_alt_hint
         self.prompt_version = prompt_version
+        self.adapter_path = Path(adapter_path) if adapter_path else None
         self.device = device
         # 원본 모델 응답 텍스트를 그대로 남긴다 — parse_judge_response가 JSON
         # 파싱에 실패해 텍스트 스캔/기본값으로 넘어갈 때, 실제로 모델이 뭐라고
@@ -143,6 +145,11 @@ class HFVLMJudge(ConsistencyJudge):
         )
         if not load_in_4bit:
             self._model = self._model.to(device)
+        if self.adapter_path is not None:
+            # exp_02: 학습한 LoRA 어댑터를 4bit 베이스 위에 얹는다(병합하지 않음).
+            from peft import PeftModel
+
+            self._model = PeftModel.from_pretrained(self._model, str(self.adapter_path))
         if tie_lm_head_if_text_backbone_ties(self._model):
             print(f"[tie] {model_name}: lm_head를 임베딩에 연결했습니다", file=sys.stderr)
         self._model.eval()
@@ -162,10 +169,7 @@ class HFVLMJudge(ConsistencyJudge):
         )
 
     def _load_image(self, image_path: Path, max_side: int | None) -> Image.Image:
-        image = Image.open(image_path).convert("RGB")
-        if max_side is not None and max(image.size) > max_side:
-            image.thumbnail((max_side, max_side), Image.Resampling.LANCZOS)
-        return image
+        return load_rgb_resized(image_path, max_side)
 
     def _free_memory(self) -> None:
         """레코드 사이에 이전 입력/출력 텐서가 남아 VRAM이 누적되지 않게 한다."""
@@ -189,16 +193,7 @@ class HFVLMJudge(ConsistencyJudge):
         self._free_memory()
 
     def _generate(self, image: Image.Image, user_prompt: str) -> str:
-        messages = [
-            {"role": "system", "content": [{"type": "text", "text": self._system_instructions}]},
-            {
-                "role": "user",
-                "content": [
-                    {"type": "image"},
-                    {"type": "text", "text": user_prompt},
-                ],
-            },
-        ]
+        messages = build_chat_messages(self._system_instructions, user_prompt)
         prompt_text = self._processor.apply_chat_template(messages, add_generation_prompt=True)
         inputs = self._processor(images=image, text=prompt_text, return_tensors="pt").to(
             self.device

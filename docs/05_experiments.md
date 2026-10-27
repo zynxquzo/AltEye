@@ -27,7 +27,7 @@ Apache 2.0인 Qwen2.5-VL-7B-Instruct를 쓰는 쪽이 안전하다 — 비상업
 | [imp_02_empty_alt_constraint](../experiments/imp_02_empty_alt_constraint/) | 빈 alt인데 적절/불충분형이 아닌 라벨이면 적절로 보정하면 macro F1이 오른다 | 완료(오프라인): macro 0.091→0.143, binary 0.478→0.456 |
 | [imp_03_filename_ext_rule](../experiments/imp_03_filename_ext_rule/) | alt에 이미지 확장자가 있으면 파일명형으로 보정 | 완료(오프라인): 파일명형 F1 0→1.0, 단 val 한 페이지 19건·테스트 0건이라 일반화 불가 |
 | [imp_04_prompt_v11](../experiments/imp_04_prompt_v11/) | 시스템 프롬프트를 가이드라인 v1.1 기준으로 갱신하면 빈 alt 적절 재현율이 오르고 무관형 과다 예측이 줄어든다 | **부분 채택(2026-10-27)**: 기준 4개 중 2개 충족. 무의미형 과다 예측↓, macro 0.091→0.106, 단 빈 alt 적절 6/103·무관형 16건은 미해결 ([08_improvements.md](08_improvements.md) 6절) |
-| [exp_02_qlora_finetune](../experiments/exp_02_qlora_finetune/) | QLoRA 파인튜닝이 제로샷 대비 macro-F1/이진 F1을 올릴 것 | **실행 보류 — 사용자 승인 대기** (GPU 필요, Kaggle에서 실행) |
+| [exp_02_qlora_finetune](../experiments/exp_02_qlora_finetune/) | QLoRA 파인튜닝이 제로샷 대비 macro-F1/이진 F1을 올릴 것 | **구현 완료·로컬 검증 통과, Kaggle 벤치마크 대기** (2026-10-27 사용자 승인, 2-18절) |
 | [exp_03_class_imbalance](../experiments/exp_03_class_imbalance/) | class-weighted loss가 소수 클래스 F1을 올릴 것 | 실행 대기 (exp_02 승인/완료 후) |
 
 모든 실험은 `alteye.metrics.scoring.competition_score()`로 채점해
@@ -660,6 +660,38 @@ val 정답 4건에 예측 20건(Qwen)이라 이 기준을 프롬프트에 반영
 
 **실행 결과 (2026-10-27, 520건, 실패 0건)**: binary 0.474 / macro 0.106 / weighted 0.290(exp_00 0.481 / 0.091 / 0.286). 사전 기준 4개 중 **2개 충족 = 부분 채택**:
 (3) 비빈 alt 부작용 없음(적절 적중 69→67)과 (4) weighted 상승 + 정오 변화 유의(36 vs 12, p=0.00072)는 충족, (1) 빈 alt 적절 적중 6건(기준 ≥20)과 (2) 무관형 예측 16건(기준 ≤10)은 미충족. 무의미형 과다 예측은 줄었지만(198→121) 불충분형 과다 예측이 늘었다(204→277). 추론은 +19% 느려졌다(8.1초/건, 70분).
+
+## 2-18. exp_02 QLoRA 구현 (2026-10-27)
+
+**배경**: 제로샷은 프롬프트(imp_01 실패, imp_04 부분 채택)와 후처리(imp_02/03, 테스트 적용 범위 한계)로도 핵심 오류(빈 alt를 적절로 못 냄, 무관형 과다 예측)를 못 풀었다.
+사용자가 exp_02(QLoRA)를 승인했다(2026-10-27). 이전 노트북(`02_qlora_finetune.ipynb`)과 설정은 데이터셋 구성, collator, Trainer, 평가가 전부 TODO인 뼈대였다.
+
+**설계 결정(사용자 확정)**
+1. **학습 시스템 프롬프트 = 압축 프롬프트**(`ft_compact`, 380토큰: 라벨 7종 한 줄 정의 + 우선순위 + 출력 형식). 실측하니 제로샷 v0.8 프롬프트가 **1,284토큰**(v1.1은 1,770)이라
+   학습 시퀀스의 약 70%가 매번 같은 가이드라인 문구였다. 압축하면 시퀀스가 평균 816토큰이라 학습이 2배 이상 빨라진다. 대가: 제로샷과 입력이 달라 "프롬프트 효과"와
+   "파인튜닝 효과"가 섞인다(`config.yaml` caveats).
+2. **이미지 긴 변 512px**(제로샷은 768px). 이미지 토큰이 평균 191→120개로 줄어든다. 평가도 512px로 한다. 대가: 포스터의 작은 글씨가 뭉개질 수 있다.
+3. **벤치마크 먼저**: 5스텝(무작위 40건)으로 step당 시간을, 가장 긴 예제 4개로 최대 VRAM을 잰 뒤 epoch 수(1~3)와 GPU 예산을 정한다.
+
+**구현** (`src/alteye/training/`, `scripts/train_qlora.py`, `notebooks/02_qlora_finetune.ipynb`)
+- 학습 입력은 추론과 같은 함수(`build_chat_messages`)로 만들고(테스트로 동일성 확인), 손실은 정답 `{"label": "<라벨>"}<|im_end|>` 10토큰에만 건다. 근거 문장은 데이터에 없어 학습하지 않는다.
+- LoRA는 언어 디코더에만 붙인다. **이름 목록(`q_proj`, `gate_proj` 등)으로 지정하면 안 되는 이유를 확인했다**: Qwen2.5-VL의 비전 블록도 `gate_proj/up_proj/down_proj`를 같은 이름으로 쓴다.
+  그래서 경로에 `visual`이 들어간 모듈을 제외하는 정규식을 쓰고 테스트로 고정했다(이전 설정 주석의 "비전 인코더 제외"를 실제로 지키는 방법).
+- **재개 가능한 학습 루프**: 재개 지점은 옵티마이저 step 하나로 정해지고(섞는 순서가 (seed, epoch)로 결정됨), 체크포인트는 임시 폴더에 쓴 뒤 이름을 바꿔 저장해 저장 도중 종료돼도 반쪽짜리가 안 남는다.
+  한 번에 N스텝씩 학습하고 끝나며, 같은 커맨드를 다시 실행하면 이어 간다(세션 종료 2026-10-08 대응).
+- 평가는 `eval_zeroshot.py --adapter-path ... --prompt-version ft_compact --max-image-side 512 --max-new-tokens 24`로 기존 채점 파이프라인을 그대로 쓴다.
+- **val 누수 방지**: 학습은 train split 1,880건만 쓰고 val 520건은 학습·체크포인트 선택·하이퍼파라미터 선택에 쓰지 않는다. epoch는 시간 예산으로만 정하고 val은 학습 후 한 번만 채점한다.
+
+**설정에서 고친 것(`configs/qlora.yaml`)**: (1) `bnb_4bit_compute_dtype: bfloat16` → **float16**(T4는 bf16 미지원), (2) 데이터 분할 0.8/0.1/0.1(고정 val 520건과 안 맞음) 삭제,
+(3) HF Trainer 전용 키(`eval_strategy`, `metric_for_best_model`: val 기반 체크포인트 선택 = 누수)를 삭제하고 `warmup_ratio` 등 실제 쓰는 값으로 교체, (4) `class_weighted_loss` 기본값 true → **false**(exp_02는 가중치 없음, exp_03에서 토글, 미구현 상태에서 true면 학습이 중단됨),
+(5) 이전 문서의 소요 시간 추정 "1.5~4시간"은 낙관적이었다. 실측한 시퀀스 길이 기준으로 1 epoch 약 1.6~3.1시간(미실측, 벤치마크로 확정).
+
+**GPU 없이 한 검증** (`tests/test_training_tiny.py` 9건, 작은 랜덤 Qwen2.5-VL + 실제 프로세서, 개발 환경에 `torchvision==0.26.0` 설치): 손실 마스킹, 학습/추론 프롬프트 동일성, LoRA 범위(비전 제외),
+역전파가 LoRA에만 흐름, **체크포인트에서 재개한 결과가 끊김 없는 학습과 일치**, 체크포인트 보관 개수와 임시 폴더 정리, 학습률 스케줄, 압축 프롬프트 길이 상한. 전체 1,880건을 학습 형식으로
+변환해 시퀀스 길이를 실측했다(평균 816, p95 1,100, 최대 1,609, 2,048 초과 0건).
+
+**한계(중요)**: 학습 코드는 **실제 7B 4bit 모델과 GPU에서 한 번도 실행해 보지 않았다.** 작은 모델로 로직은 검증했지만 bitsandbytes 4bit + gradient checkpointing + fp16 AMP 조합의 메모리·수치 안정성은
+Kaggle 벤치마크가 처음 확인한다. 채택 기준(binary ≥ 0.55, macro ≥ 0.30, 빈 alt 적절 ≥ 50, 무관형 예측 ≤ 10)은 결과 전에 `experiments/exp_02_qlora_finetune/config.yaml`에 고정했다.
 
 ## 3. Kaggle 실행 전 보고할 것 (노트북 2절/3절)
 

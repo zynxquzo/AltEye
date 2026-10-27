@@ -184,3 +184,14 @@ def resolve_processed_image_path(record_id: str, images_dir: Path) -> Path | Non
     """
     matches = sorted(images_dir.glob(f"{record_id}.*"))
     return matches[0] if matches else None
+
+
+def load_rgb_resized(image_path: Path, max_side: int | None) -> Image.Image:
+    """RGB로 열고 긴 변이 max_side를 넘으면 종횡비를 유지한 채 줄인다(확대는 안 함).
+
+    추론(`HFVLMJudge`)과 파인튜닝(`alteye.training`)이 같은 입력을 쓰도록 한 곳에 둔다.
+    """
+    image = Image.open(image_path).convert("RGB")
+    if max_side is not None and max(image.size) > max_side:
+        image.thumbnail((max_side, max_side), Image.Resampling.LANCZOS)
+    return image

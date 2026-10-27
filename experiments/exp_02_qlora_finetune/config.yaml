@@ -1,40 +1,56 @@
 exp_id: exp_02_qlora_finetune
 hypothesis: >
-  Qwen2.5-VL-7B-Instruct를 train 1,880건에 QLoRA로 파인튜닝하면 제로샷
-  (exp_00) 대비 macro-F1/이진 F1이 오를 것이다. 특히 파일명형/반복문자
-  패턴처럼 규칙으로 상당 부분 잡히는 유형(03_preprocessing.md 2-2절)
-  보다, 규칙만으로 안 잡히는 불충분형/장식오용형/무관형에서 개선폭이
-  더 클 것으로 기대한다(04_model_selection.md 2-1절: 이 과제는 순수
-  비전 성능보다 한국어 instruction-following이 중요).
+  Qwen2.5-VL-7B-Instruct를 train 1,880건에 QLoRA로 파인튜닝하면 제로샷(exp_00, imp_04)이 못 푼 오류를 줄일 것이다.
+  제로샷은 빈 alt를 "적절"로 못 내고(147건 중 0~6건) 무관형을 과다 예측하며(정답 4건에 예측 16~20건) 프롬프트·후처리로도 못 풀었다
+  (imp_01 실패, imp_04 부분 채택). 이 오류들은 모델이 가이드라인을 "읽고 따르지" 못해서 생기는 것으로 보이므로, 규칙을 데이터로 직접
+  배우면 줄어든다는 가설이다. 단 학습 데이터에서 소수 클래스는 극소수라(무의미형 17, 파일명형 7, 장식오용형 21, 무관형 11) 이 클래스들의
+  개선은 기대하지 않는다.
 seed: 42
-config_ref: configs/qlora.yaml   # lora/quantization/training 하이퍼파라미터 전체
+config_ref: configs/qlora.yaml   # lora/quantization/training/data 하이퍼파라미터 전체
 base_model: Qwen/Qwen2.5-VL-7B-Instruct
-data:
-  train: data/processed/train/records_processed.jsonl (split=train) + data/raw/train/records.jsonl(문맥 필드)
-  val: data/processed/train/val_only.jsonl
+code:
+  train: scripts/train_qlora.py (src/alteye/training/: data.py, lora.py, loop.py)
+  eval: scripts/eval_zeroshot.py --adapter-path ... --prompt-version ft_compact --max-image-side 512 --max-new-tokens 24
+  tests: tests/test_training_tiny.py (GPU 없이 작은 랜덤 Qwen2.5-VL로 마스킹, LoRA 범위, 역전파, 체크포인트 재개 동일성 검증)
 notebook: notebooks/02_qlora_finetune.ipynb
+design_decisions:   # 2026-10-27, 사용자 확정
+  system_prompt: >
+    ft_compact(configs/prompts/system_compact_ft.md, 380토큰): 라벨 7종 한 줄 정의 + 우선순위 + 출력 형식만. 가이드라인 상세 규칙은 학습 데이터로 배운다.
+    제로샷의 v0.8 전체 프롬프트(1,284토큰)를 쓰면 학습이 약 2배 느리다. 단 제로샷과 입력이 달라 "프롬프트 효과"와 "파인튜닝 효과"가 섞인다(한계).
+  image_max_side: 512   # 제로샷은 768px였다. 이미지 토큰 평균 120개(768px는 191개). 평가도 512px.
+  target: '{"label": "<라벨>"}'  # 근거 문장(rationale)은 데이터에 없어 학습하지 않는다. 손실은 정답 JSON 토큰(10개)에만.
+  no_val_in_training: >
+    val 520건(configs/splits/val_ids.json)은 학습·체크포인트 선택·하이퍼파라미터 선택에 쓰지 않는다. epoch 수는 벤치마크의 시간 예산으로만 정하고,
+    학습이 끝난 뒤 val을 한 번만 채점한다.
+  loss: 가중치 없음(class_weighted_loss=false). 클래스 가중 손실은 exp_03에서 별도로 비교한다.
+data:
+  train: data/processed/train/records_processed.jsonl (split=train, 1,880건) + data/raw/train/records.csv(문맥 필드), 가이드라인 v1.1 라벨
+  val: 고정 520건(평가 전용)
+  measured_sequence_tokens: "평균 816, 중앙값 806, p95 1,100, 최대 1,609 (압축 프롬프트 380 + 사용자 프롬프트 + 이미지 512px + 정답 10), 2,048 초과 0건"
 execution_environment: >
-  Kaggle Notebook 무료 T4 GPU 전제(2026-09-20, Colab 대신 Kaggle로
-  확정 — README "로컬 실행 가이드" 3절, configs/qlora.yaml 주석은
-  Colab/Kaggle 둘 다 일반 원칙으로 언급). 이 리포지토리의 로컬 개발
-  환경은 CPU 전용이라(torch.cuda.is_available() == False, 2026-09-20
-  확인) 여기서는 실행할 수 없다 — 노트북을 Kaggle에 업로드해 사용자가
-  직접 실행해야 한다.
+  Kaggle Notebook T4 GPU(2026-09-20 확정). 로컬 환경은 CPU 전용이라 학습은 못 하고 코드 검증만 한다. 세션이 실행 도중 종료된 적이 있어(05_experiments.md 2-14)
+  청크 학습 + 25스텝마다 체크포인트 + 청크마다 다운로드.
 resource_estimate:
-  # 실측이 아니라 T4(16GB) + Qwen2.5-VL-7B 4bit QLoRA + 유사 규모
-  # 데이터셋(수천 건, 짧은 출력)의 공개 사례를 근거로 한 추정치. 실제
-  # 소요 시간은 이미지 해상도·시퀀스 길이에 따라 크게 달라질 수 있다.
-  effective_batch_size: 8   # per_device=1 * grad_accum=8 (configs/qlora.yaml)
-  steps_per_epoch: "약 235 (train 1,880건 / effective batch 8)"
-  total_steps_3_epochs: "약 705"
-  estimated_wall_time: "1.5~4시간 (T4, step당 8~20초 가정 — 실측 전까지는 폭넓은 구간으로 취급)"
-  estimated_vram: "~10-13GB (4bit 기본 가중치 + LoRA 그래디언트 + 활성화, 이미지 해상도 768px 기준)"
-  disk: "베이스 모델 다운로드 ~16GB(fp16 원본) + LoRA 어댑터(수백MB)"
-  risk: >
-    Kaggle 세션은 최대 9~12시간 제한이 있고 GPU 할당량은 주당 30시간
-    이다. checkpoint를 epoch마다뿐 아니라 N step마다도 저장(아래
-    notebooks/02_qlora_finetune.ipynb 4절 TrainingArguments)해 중간에
-    끊겨도 /kaggle/working/checkpoints/에서 재개 가능하게 해야 한다.
+  # 실측이 아니라 계산 기반 추정이다. 벤치마크(scripts/train_qlora.py --benchmark)로 확정한다.
+  tokens_per_sample: 816
+  steps_per_epoch: 235          # 1,880 / grad_accum 8
+  estimated_sec_per_sample: "3~6초 (T4, 4bit, gradient checkpointing, 미실측)"
+  estimated_wall_time: "1 epoch 약 1.6~3.1시간, 2 epoch 약 3~6시간"
+  estimated_vram: "10~13GB 추정(미실측). 벤치마크가 가장 긴 예제(1,609토큰)로 최대치를 잰다"
+  evaluation: "val 520건 추론 약 20분(라벨만 생성)"
+  gpu_quota: "Kaggle 주당 30시간. 이번 주 사용량은 프로필에서 확인할 것"
+  prior_estimate_note: "이전 문서의 '1.5~4시간'은 전체 가이드라인 프롬프트가 아니라 짧은 출력만 가정한 낙관적 추정이었다"
+adoption_criteria_preregistered: >
+  결과를 보기 전에 정한 기준(val 520건, v1.1 라벨). 4개를 모두 충족하면 "제로샷 대비 개선", 일부면 부분 채택으로 기록한다.
+  (1) binary F1 >= 0.55 (상수 예측기 0.497보다 0.05 이상 높음, exp_00 Qwen 0.481 / imp_04 0.474),
+  (2) macro F1 >= 0.30 (exp_00 0.091, 제로샷 + 후처리 최고 0.314 수준),
+  (3) 빈 alt 147건 중 정답 "적절"을 맞힌 수 >= 50 (exp_00 0, imp_04 6),
+  (4) 무관형 예측 수 <= 10 (정답 4건, exp_00 20, imp_04 16).
+  보조: exp_00 대비 예측이 바뀐 레코드의 정오 변화에 대한 대응 부호검정(p<0.05).
+caveats: >
+  (a) 소수 클래스 val 표본이 4~19건이라 라벨별 F1과 macro F1은 노이즈가 크다. (b) val 장식오용형 5건은 전부 대회 공개 경계 사례다. (c) val 파일명형 19건은
+  한 페이지 클러스터이고 train 파일명형은 7건뿐이다. (d) 학습 입력(압축 프롬프트, 512px)이 제로샷과 달라 직접 비교에 한계가 있다. (e) 대회 평가셋
+  (경계 109건 포함)의 결과는 val과 다를 수 있다. (f) 학습 코드는 GPU에서 실행해 본 적이 없다: 로컬에서 작은 모델로만 검증했고, 실제 7B 4bit 첫 실행은
+  벤치마크가 처음이다.
 status: >
-  실행 보류 — 사용자 승인 대기 (요청사항 "주의" 항목). 노트북과 설정은
-  준비됐으나 실제 학습은 Kaggle에서 사용자가 직접 실행해야 한다.
+  구현 완료(로컬 검증 통과), Kaggle 벤치마크 대기. 벤치마크 결과를 보고 epoch 수를 확정한 뒤 학습을 시작한다.

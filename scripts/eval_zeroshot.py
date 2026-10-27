@@ -72,6 +72,8 @@ def build_judge(args: argparse.Namespace) -> ConsistencyJudge:
             include_context=not args.no_context,
             empty_alt_hint=args.empty_alt_hint,
             prompt_version=args.prompt_version,
+            adapter_path=args.adapter_path,
+            max_new_tokens=args.max_new_tokens,
             device=args.device,
             dtype=torch.float16 if args.device.startswith("cuda") else torch.float32,
             load_in_4bit=args.load_in_4bit,
@@ -172,9 +174,19 @@ def main() -> None:
     )
     parser.add_argument(
         "--prompt-version",
-        choices=["v0.8", "v1.1"],
+        choices=["v0.8", "v1.1", "ft_compact"],
         default="v0.8",
-        help="hf backend 전용(8단계 imp_04): 시스템 프롬프트 버전. v0.8은 exp_00/01이 쓴 기본값, v1.1은 가이드라인 v0.9~v1.1 변경분을 반영한 프롬프트",
+        help="hf backend 전용(8단계 imp_04): 시스템 프롬프트 버전. v0.8은 exp_00/01이 쓴 기본값, v1.1은 가이드라인 v0.9~v1.1 변경분을 반영한 프롬프트, ft_compact는 파인튜닝(exp_02)용 압축 프롬프트",
+    )
+    parser.add_argument(
+        "--adapter-path",
+        help="hf backend 전용(exp_02): 학습한 LoRA 어댑터 디렉터리. 4bit 베이스 위에 얹어 추론한다",
+    )
+    parser.add_argument(
+        "--max-new-tokens",
+        type=int,
+        default=200,
+        help="hf backend 전용: 생성 토큰 상한. 파인튜닝 모델은 JSON 라벨만 내므로 24면 충분하다",
     )
     parser.add_argument("--device", default="cpu", help="hf backend 전용 (예: cuda:0, Colab GPU)")
     parser.add_argument(
