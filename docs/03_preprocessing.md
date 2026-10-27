@@ -350,7 +350,7 @@ GPU 비용(약 3시간 이상)이 크고, 바뀐 라벨이 val에서 5건뿐이�
 
 **2차 업데이트 (2026-10-27, 가이드라인 v1.1)**: 2026-10-13 업데이트로 학습 라벨 23건(무관형 → 적절/불충분형/무의미형)이 더 바뀌었다. 고정 분할 덕분에
 `preprocess_data.py`를 새 라벨로 다시 돌려도 val/train ID가 그대로였고(바뀐 필드는 `label` 23건뿐), 라벨 분포(val)만 달라졌다(적절 343→348, 무관형 9→4).
-고정 분할이 없었다면 두 번째 업데이트에서도 val이 다시 바뀌었을 것이다. 새 md5: `records_processed.jsonl` `3df77a257fc8da94431ceb7a30c90ffc`(이전 산출물은
+고정 분할이 없었다면 두 번째 업데이트에서도 val이 다시 바뀌었을 것이다. 새 md5: `records_processed.jsonl` `3df77a257fc8da94431ceb7a30c90ffc`(Windows CRLF 기준, LF 정규화 시 `e54cf2e87e9fcc89baf292afc1fd8501`이고 Kaggle 실측과 일치)(이전 산출물은
 `records_processed_v1.0labels.jsonl`). 상세는 05_experiments.md 2-16절.
 
 ## 다음 단계로 넘기는 것 (→ 04_model_selection.md / 05_experiments.md)

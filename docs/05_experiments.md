@@ -631,7 +631,7 @@ metrics"에도 들어가지지 않아 원인을 확인하지 못했다(세션이
 **조치**
 1. 지난번(2-15절)과 같은 절차: 로컬 `data/raw/train/records.{jsonl,csv}`를 v1.1로 교체(기존은 `records_v1.0labels.*`로 백업, 전처리 산출물은
    `records_processed_v1.0labels.jsonl`로 백업). **고정 분할로 전처리를 다시 돌려 val/train ID가 기존과 동일하고 바뀐 필드는 라벨 23건뿐**임을 확인했다.
-   새 md5: train `records.csv` `cf0b0467…`, `records_processed.jsonl` `3df77a25…`(노트북 1-1/1-2절 기대 md5 갱신). test `records.csv`와
+   새 md5: train `records.csv` `cf0b0467…`, `records_processed.jsonl` `3df77a25…`(Windows CRLF 바이트 기준). **Kaggle 실측(2026-10-27)**: 같은 전처리를 Kaggle에서 돌려 `고정 분할`이 적용되고(val 520건, 라벨 분포가 로컬 v1.1과 동일) md5가 `e54cf2e8…`로 나왔다. 로컬 파일을 CRLF→LF로 정규화하면 정확히 `e54cf2e8…`이라, 차이는 줄바꿈(Windows CRLF / Linux LF)뿐이고 내용은 동일하다. 노트북 1-2절은 LF 정규화 md5(`e54cf2e87e9fcc89baf292afc1fd8501`)로 비교하도록 고쳤다. test `records.csv`와
    `sample_submission.csv`는 기존 md5와 같다.
 2. 문서 보관: 새 가이드라인 v1.1, 베이스라인 20261013, 경계 사례 md/csv를 `data/raw/docs/`에 추가, 압축은 `data/raw/archive/data_261014.zip`
    (복사 후 sha256 일치 확인, `D:\`의 원본은 삭제).
