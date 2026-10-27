@@ -30,8 +30,19 @@ _ROLE_HINT_KO = {
 }
 
 
-def load_system_instructions(prompt_dir: Path | None = None) -> str:
-    path = (prompt_dir or _PROMPT_DIR) / "system_instructions.md"
+# 시스템 프롬프트 버전 -> 파일. 기본값 "v0.8"은 exp_00/exp_01/imp_01이 쓴 프롬프트이고, 바꾸지 않는다(재현성).
+# "v1.1"은 8단계 imp_04용으로 가이드라인 v0.9~v1.1 변경분(빈 alt 썸네일 판정 절차, 링크 밖 alt=캡션 -> 중복형,
+# 무관형 기준 강화)만 v0.8 프롬프트에 더한 것이다. 두 파일 모두 맨 위 HTML 주석까지 프롬프트에 그대로 들어간다.
+PROMPT_VERSION_FILES = {
+    "v0.8": "system_instructions.md",
+    "v1.1": "system_instructions_v1.1.md",
+}
+
+
+def load_system_instructions(prompt_dir: Path | None = None, version: str = "v0.8") -> str:
+    if version not in PROMPT_VERSION_FILES:
+        raise ValueError(f"알 수 없는 프롬프트 버전: {version} (가능: {', '.join(PROMPT_VERSION_FILES)})")
+    path = (prompt_dir or _PROMPT_DIR) / PROMPT_VERSION_FILES[version]
     return path.read_text(encoding="utf-8")
 
 

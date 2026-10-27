@@ -71,6 +71,7 @@ def build_judge(args: argparse.Namespace) -> ConsistencyJudge:
             raw_images_dir=args.raw_images_dir,
             include_context=not args.no_context,
             empty_alt_hint=args.empty_alt_hint,
+            prompt_version=args.prompt_version,
             device=args.device,
             dtype=torch.float16 if args.device.startswith("cuda") else torch.float32,
             load_in_4bit=args.load_in_4bit,
@@ -168,6 +169,12 @@ def main() -> None:
         "--empty-alt-hint",
         action="store_true",
         help="hf backend 전용(8단계 imp_01): alt가 빈 문자열인 레코드에 \"의도적으로 비운 alt\"라는 설명을 프롬프트에 덧붙인다",
+    )
+    parser.add_argument(
+        "--prompt-version",
+        choices=["v0.8", "v1.1"],
+        default="v0.8",
+        help="hf backend 전용(8단계 imp_04): 시스템 프롬프트 버전. v0.8은 exp_00/01이 쓴 기본값, v1.1은 가이드라인 v0.9~v1.1 변경분을 반영한 프롬프트",
     )
     parser.add_argument("--device", default="cpu", help="hf backend 전용 (예: cuda:0, Colab GPU)")
     parser.add_argument(

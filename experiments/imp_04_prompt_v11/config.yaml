@@ -1,0 +1,37 @@
+exp_id: imp_04_prompt_v11
+stage: 8단계(개선)
+hypothesis: >
+  07_error_analysis.md H1/H3/H4와 v1.1 무관형 기준: 시스템 프롬프트를 v0.8 압축본에서 가이드라인 v1.1 기준으로 갱신하면
+  (a) 빈 alt 레코드에서 "적절"을 맞히는 수가 늘고(imp_01의 단문 설명은 실패했지만 이번에는 가이드라인의 판정 절차를 구체적으로 준다),
+  (b) 무관형 과다 예측(Qwen 20건, 정답 4건)이 줄고, (c) 다른 레코드에 부작용이 없다.
+change: >
+  configs/prompts/system_instructions_v1.1.md. v0.8 프롬프트에 가이드라인 v0.9~v1.1 변경분만 더했다: 빈 alt 썸네일 판정 절차(링크+인접 텍스트,
+  포스터 vs 현장 사진, 실질 정보 기준), 링크 밖 alt=캡션 -> 중복형, 무관형은 "서로 다른 대상"일 때만. v0.8의 나머지 줄은 글자 그대로 같다
+  (tests/test_prompt_versions.py). 사용자 프롬프트, 모델(Qwen2.5-VL-7B 4bit), 768px, 문맥 포함은 exp_00과 동일.
+base_run: exp_00_zeroshot_baseline#qwen25vl_7b_zeroshot_full
+seed: 42
+execution_environment: Kaggle GPU (notebooks/01_zeroshot_baseline.ipynb 5-2절), 130건씩 4파트
+data:
+  metadata: val_only.jsonl (고정 val 520건, configs/splits/val_ids.json), 라벨 v1.1
+runs:
+  - run_id: qwen25vl_prompt_v11_part1_4
+    command: >
+      python scripts/eval_zeroshot.py --backend hf --model Qwen/Qwen2.5-VL-7B-Instruct
+      --device cuda:0 --load-in-4bit --reload-every 25 --prompt-version v1.1
+      --metadata val_imp04_partN.jsonl --processed-images-dir data/processed/train/images
+      --raw-images-dir data/raw/train/images --output predictions_imp04_partN.jsonl   # N=1..4
+baseline_for_comparison:  # exp_00 Qwen 문맥 포함, v1.1 라벨 (이 값을 결과 전에 고정)
+  overall: {binary_f1: 0.481, macro_f1: 0.091, weighted: 0.286}
+  empty_alt_147: {true_appropriate: 103, predicted_appropriate_correct: 0, pred_dist: {무의미형: 119, 무관형: 19, 불충분형: 9}}
+  nonempty_alt_373: {true_appropriate: 245, predicted_appropriate_correct: 69, pred_dist: {불충분형: 195, 적절: 98, 무의미형: 79, 무관형: 1}}
+  mugwan_predicted: 20   # 정답 무관형 4건
+adoption_criteria_preregistered: >
+  결과를 보기 전에 정한 기준. 아래 4개를 모두 만족해야 "개선 채택", 일부만 만족하면 부분 채택으로 기록한다.
+  (1) 빈 alt 147건 중 정답 "적절"을 맞힌 수가 20건 이상(exp_00 0건, imp_01 2건).
+  (2) 전체 무관형 예측이 10건 이하(exp_00 20건).
+  (3) 부작용 없음: 비빈 alt 373건 중 정답 "적절"을 맞힌 수가 59건 이상(exp_00 69건에서 -10 이내).
+  (4) 전체 weighted(0.5:0.5)가 exp_00(0.286)보다 높고, 예측이 바뀐 레코드의 정오 변화가 한쪽으로 쏠렸다는 대응 부호검정 p<0.05.
+caveat: >
+  val 520건에서 4번째로 평가하는 변형이다(imp_01 실패, imp_02/03 후처리, imp_04). 변형 수가 늘수록 우연히 좋은 결과를 고를 위험이 커지므로
+  개선폭이 작으면 노이즈로 취급한다. 경계 사례가 val에 5건뿐이라 대회 평가셋(경계 109건)에서의 효과는 다를 수 있다.
+status: 구현 완료, Kaggle 실행 대기

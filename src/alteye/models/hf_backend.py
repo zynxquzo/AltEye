@@ -79,6 +79,7 @@ class HFVLMJudge(ConsistencyJudge):
         raw_images_dir: Path | str | None = None,
         include_context: bool = True,
         empty_alt_hint: bool = False,
+        prompt_version: str = "v0.8",
         device: str = "cpu",
         dtype: torch.dtype = torch.float32,
         max_new_tokens: int = 200,
@@ -93,6 +94,7 @@ class HFVLMJudge(ConsistencyJudge):
         self.raw_images_dir = Path(raw_images_dir) if raw_images_dir else None
         self.include_context = include_context
         self.empty_alt_hint = empty_alt_hint
+        self.prompt_version = prompt_version
         self.device = device
         # 원본 모델 응답 텍스트를 그대로 남긴다 — parse_judge_response가 JSON
         # 파싱에 실패해 텍스트 스캔/기본값으로 넘어갈 때, 실제로 모델이 뭐라고
@@ -121,7 +123,7 @@ class HFVLMJudge(ConsistencyJudge):
         # 그래서 1회 재시도 대신, floor 밑으로 내려갈 때까지 계속 절반씩
         # 줄여가며 재시도한다.
         self.oom_retry_floor = oom_retry_floor
-        self._system_instructions = load_system_instructions()
+        self._system_instructions = load_system_instructions(version=prompt_version)
 
         self._processor = AutoProcessor.from_pretrained(model_name)
         quantization_config = (

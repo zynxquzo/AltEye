@@ -26,6 +26,7 @@ Apache 2.0인 Qwen2.5-VL-7B-Instruct를 쓰는 쪽이 안전하다 — 비상업
 | [imp_01_empty_alt_hint](../experiments/imp_01_empty_alt_hint/) | 빈 alt를 "의도적으로 비운 것"이라고 프롬프트에 설명하면 빈 alt 레코드의 적절 재현율이 오른다 | **실패(2026-10-08)**: 빈 alt 147건에서 적절 예측 0→2건뿐, 무관형으로 이동 ([08_improvements.md](08_improvements.md)) |
 | [imp_02_empty_alt_constraint](../experiments/imp_02_empty_alt_constraint/) | 빈 alt인데 적절/불충분형이 아닌 라벨이면 적절로 보정하면 macro F1이 오른다 | 완료(오프라인): macro 0.091→0.143, binary 0.478→0.456 |
 | [imp_03_filename_ext_rule](../experiments/imp_03_filename_ext_rule/) | alt에 이미지 확장자가 있으면 파일명형으로 보정 | 완료(오프라인): 파일명형 F1 0→1.0, 단 val 한 페이지 19건·테스트 0건이라 일반화 불가 |
+| [imp_04_prompt_v11](../experiments/imp_04_prompt_v11/) | 시스템 프롬프트를 가이드라인 v1.1 기준으로 갱신하면 빈 alt 적절 재현율이 오르고 무관형 과다 예측이 줄어든다 | 구현 완료, Kaggle 실행 대기 (8단계, [08_improvements.md](08_improvements.md) 6절) |
 | [exp_02_qlora_finetune](../experiments/exp_02_qlora_finetune/) | QLoRA 파인튜닝이 제로샷 대비 macro-F1/이진 F1을 올릴 것 | **실행 보류 — 사용자 승인 대기** (GPU 필요, Kaggle에서 실행) |
 | [exp_03_class_imbalance](../experiments/exp_03_class_imbalance/) | class-weighted loss가 소수 클래스 F1을 올릴 것 | 실행 대기 (exp_02 승인/완료 후) |
 
@@ -647,6 +648,15 @@ metrics"에도 들어가지지 않아 원인을 확인하지 못했다(세션이
 **시스템 프롬프트는 여전히 v0.8 기준(미결정, 2-15절과 동일)**: 기준 문서를 v1.0이 아니라 **v1.1 가이드라인**으로 삼아야 한다. 본문 규칙은 v1.0과 같으므로
 imp_04(프롬프트 갱신)의 내용은 v1.0 변경점(빈 alt 썸네일 판정 절차, 링크 밖 alt=캡션 → 중복형)에 v1.1의 무관형 기준 강화를 더한 것이다. 특히 무관형은
 val 정답 4건에 예측 20건(Qwen)이라 이 기준을 프롬프트에 반영하는 것이 우선순위가 높다.
+
+## 2-17. imp_04 구현: 시스템 프롬프트 v1.1 옵션 (2026-10-27)
+
+2-15/2-16절에서 미뤄둔 "시스템 프롬프트가 v0.8 기준"을 8단계 실험 imp_04로 옮겼다. `load_system_instructions(version=...)`과
+`--prompt-version {v0.8,v1.1}`(기본 v0.8)을 추가했고, 새 파일 `configs/prompts/system_instructions_v1.1.md`는 v0.8 프롬프트에 가이드라인 v0.9~v1.1
+변경분(빈 alt 썸네일 판정 절차, 링크 밖 alt=캡션 → 중복형, 무관형은 "서로 다른 대상"일 때만)만 더했다. **v0.8 파일은 바꾸지 않았고**
+(sha256을 `tests/test_prompt_versions.py`에 고정, Git에 커밋된 버전과 동일) v1.1이 v0.8과 다른 줄은 정확히 4줄임을 테스트로 확인한다. 채택 기준은
+결과 전에 `experiments/imp_04_prompt_v11/config.yaml`에 고정했다. Kaggle 실행은 노트북 5-2절(130건씩 4파트, 파트마다 다운로드). 상세는
+[08_improvements.md](08_improvements.md) 6절.
 
 ## 3. Kaggle 실행 전 보고할 것 (노트북 2절/3절)
 
