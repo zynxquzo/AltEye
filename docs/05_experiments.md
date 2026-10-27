@@ -26,7 +26,7 @@ Apache 2.0인 Qwen2.5-VL-7B-Instruct를 쓰는 쪽이 안전하다 — 비상업
 | [imp_01_empty_alt_hint](../experiments/imp_01_empty_alt_hint/) | 빈 alt를 "의도적으로 비운 것"이라고 프롬프트에 설명하면 빈 alt 레코드의 적절 재현율이 오른다 | **실패(2026-10-08)**: 빈 alt 147건에서 적절 예측 0→2건뿐, 무관형으로 이동 ([08_improvements.md](08_improvements.md)) |
 | [imp_02_empty_alt_constraint](../experiments/imp_02_empty_alt_constraint/) | 빈 alt인데 적절/불충분형이 아닌 라벨이면 적절로 보정하면 macro F1이 오른다 | 완료(오프라인): macro 0.091→0.143, binary 0.478→0.456 |
 | [imp_03_filename_ext_rule](../experiments/imp_03_filename_ext_rule/) | alt에 이미지 확장자가 있으면 파일명형으로 보정 | 완료(오프라인): 파일명형 F1 0→1.0, 단 val 한 페이지 19건·테스트 0건이라 일반화 불가 |
-| [imp_04_prompt_v11](../experiments/imp_04_prompt_v11/) | 시스템 프롬프트를 가이드라인 v1.1 기준으로 갱신하면 빈 alt 적절 재현율이 오르고 무관형 과다 예측이 줄어든다 | 구현 완료, Kaggle 실행 대기 (8단계, [08_improvements.md](08_improvements.md) 6절) |
+| [imp_04_prompt_v11](../experiments/imp_04_prompt_v11/) | 시스템 프롬프트를 가이드라인 v1.1 기준으로 갱신하면 빈 alt 적절 재현율이 오르고 무관형 과다 예측이 줄어든다 | **부분 채택(2026-10-27)**: 기준 4개 중 2개 충족. 무의미형 과다 예측↓, macro 0.091→0.106, 단 빈 alt 적절 6/103·무관형 16건은 미해결 ([08_improvements.md](08_improvements.md) 6절) |
 | [exp_02_qlora_finetune](../experiments/exp_02_qlora_finetune/) | QLoRA 파인튜닝이 제로샷 대비 macro-F1/이진 F1을 올릴 것 | **실행 보류 — 사용자 승인 대기** (GPU 필요, Kaggle에서 실행) |
 | [exp_03_class_imbalance](../experiments/exp_03_class_imbalance/) | class-weighted loss가 소수 클래스 F1을 올릴 것 | 실행 대기 (exp_02 승인/완료 후) |
 
@@ -657,6 +657,9 @@ val 정답 4건에 예측 20건(Qwen)이라 이 기준을 프롬프트에 반영
 (sha256을 `tests/test_prompt_versions.py`에 고정, Git에 커밋된 버전과 동일) v1.1이 v0.8과 다른 줄은 정확히 4줄임을 테스트로 확인한다. 채택 기준은
 결과 전에 `experiments/imp_04_prompt_v11/config.yaml`에 고정했다. Kaggle 실행은 노트북 5-2절(130건씩 4파트, 파트마다 다운로드). 상세는
 [08_improvements.md](08_improvements.md) 6절.
+
+**실행 결과 (2026-10-27, 520건, 실패 0건)**: binary 0.474 / macro 0.106 / weighted 0.290(exp_00 0.481 / 0.091 / 0.286). 사전 기준 4개 중 **2개 충족 = 부분 채택**:
+(3) 비빈 alt 부작용 없음(적절 적중 69→67)과 (4) weighted 상승 + 정오 변화 유의(36 vs 12, p=0.00072)는 충족, (1) 빈 alt 적절 적중 6건(기준 ≥20)과 (2) 무관형 예측 16건(기준 ≤10)은 미충족. 무의미형 과다 예측은 줄었지만(198→121) 불충분형 과다 예측이 늘었다(204→277). 추론은 +19% 느려졌다(8.1초/건, 70분).
 
 ## 3. Kaggle 실행 전 보고할 것 (노트북 2절/3절)
 

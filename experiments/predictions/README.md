@@ -9,6 +9,7 @@ Kaggle에서 받은 예측 JSONL 보관 폴더. **`*.jsonl`은 대회 데이터(
 | `predictions_qwen25vl_r36.jsonl` | exp_00 보완 | 실패한 1건을 alt 500자 제한 후 별도 실행 |
 | `predictions_varco.jsonl` | exp_00 VARCO-VISION-2.0-1.7B | lm_head tie 수정 후 520건 |
 | `predictions_no_context.jsonl` | exp_01 Qwen 문맥 제외 | `--no-context` 520건 |
+| `predictions_imp04_part1~4.jsonl` | imp_04 Qwen + 시스템 프롬프트 v1.1 | val 520건을 130건씩 4파트로 실행(이어서 합침). exp_00과 같은 조건에서 시스템 프롬프트만 다름 |
 | `predictions_diag60.jsonl` (+ `.failures.jsonl`) | 3-2절 진단 | 앞 60건. 첫 실행은 page_title 정리 전 실패 7건 포함. 최종 비교에는 쓰지 않음 |
 
 Qwen 전체 520건 = `predictions_qwen25vl.jsonl` 뒤에 `predictions_qwen25vl_r36.jsonl`을 합친 것(`--predictions` 인자에 순서대로).
