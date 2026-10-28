@@ -27,7 +27,7 @@ Apache 2.0인 Qwen2.5-VL-7B-Instruct를 쓰는 쪽이 안전하다 — 비상업
 | [imp_02_empty_alt_constraint](../experiments/imp_02_empty_alt_constraint/) | 빈 alt인데 적절/불충분형이 아닌 라벨이면 적절로 보정하면 macro F1이 오른다 | 완료(오프라인): macro 0.091→0.143, binary 0.478→0.456 |
 | [imp_03_filename_ext_rule](../experiments/imp_03_filename_ext_rule/) | alt에 이미지 확장자가 있으면 파일명형으로 보정 | 완료(오프라인): 파일명형 F1 0→1.0, 단 val 한 페이지 19건·테스트 0건이라 일반화 불가 |
 | [imp_04_prompt_v11](../experiments/imp_04_prompt_v11/) | 시스템 프롬프트를 가이드라인 v1.1 기준으로 갱신하면 빈 alt 적절 재현율이 오르고 무관형 과다 예측이 줄어든다 | **부분 채택(2026-10-27)**: 기준 4개 중 2개 충족. 무의미형 과다 예측↓, macro 0.091→0.106, 단 빈 alt 적절 6/103·무관형 16건은 미해결 ([08_improvements.md](08_improvements.md) 6절) |
-| [exp_02_qlora_finetune](../experiments/exp_02_qlora_finetune/) | QLoRA 파인튜닝이 제로샷 대비 macro-F1/이진 F1을 올릴 것 | **벤치마크 완료(2 epoch 약 3.5시간), 학습 대기** (2026-10-27 사용자 승인, 2-18·2-19절) |
+| [exp_02_qlora_finetune](../experiments/exp_02_qlora_finetune/) | QLoRA 파인튜닝이 제로샷 대비 macro-F1/이진 F1을 올릴 것 | **완료, 사전 기준 4개 모두 충족** (binary 0.752 / macro 0.556, 2-21절) |
 | [exp_03_class_imbalance](../experiments/exp_03_class_imbalance/) | class-weighted loss가 소수 클래스 F1을 올릴 것 | 실행 대기 (exp_02 승인/완료 후) |
 
 모든 실험은 `alteye.metrics.scoring.competition_score()`로 채점해
@@ -705,6 +705,14 @@ Kaggle 벤치마크가 처음 확인한다. 채택 기준(binary ≥ 0.55, macro
 **관찰**: 첫 60스텝(1청크)은 정상 종료했다(평균 30.5초/step, VRAM 최대 9.1GiB, loss 0.27 -> 0.01~0.2 사이에서 진동, grad norm 0.15~2.0(클리핑 1.0), NaN·발산 없음 -> fp16/GradScaler 학습은 안정). 그러나 다운로드 전에 대화형 세션이 꺼져 `/kaggle/working`의 체크포인트를 잃었다(Output에도 없음). 처음부터 다시 학습해야 한다. 소실된 학습은 약 1시간분이다.
 **해석 주의**: loss는 정답 JSON 10토큰 평균이고 라벨 토큰은 1~2개뿐이라, 초반 급락은 출력 형식 학습이다. 판정 학습 여부는 loss로 알 수 없고 val 평가로만 확인한다.
 **조치**: 세션이 끊겨도 영향받지 않도록 커밋 실행(Save & Run All)용 `notebooks/02b_qlora_commit_run.ipynb`를 만들었다(`scripts/make_commit_notebook.py`로 02 노트북에서 생성). 학습 470스텝을 한 번에 돌리고(`train_log.txt` 저장), 470스텝 완료를 확인한 뒤에만 val 520건을 평가한다(중간 체크포인트로 평가하면 val 1회 평가 원칙이 깨지므로 셀이 멈춘다). 설정(epoch 2, ft_compact, 512px, val 미사용)은 변경 없음.
+
+## 2-21. exp_02 QLoRA 학습·평가 결과 (2026-10-29)
+
+**ID / 가설**: exp_02_qlora_finetune. QLoRA가 제로샷이 못 푼 오류(빈 alt를 적절로 못 냄, 무관형 과다 예측)를 줄인다.
+**설정**: Qwen2.5-VL-7B-Instruct 4bit(nf4, fp16 compute), LoRA r16/alpha32(언어 디코더만), lr 2e-4, 유효 배치 8, 2 epoch(470스텝), ft_compact 프롬프트, 512px, train 1,880건, val 미사용. 커밋 실행(02b 노트북), 평균 25.7초/step. 평가는 checkpoint-470 하나로 val 520건 1회.
+**결과**: binary F1 0.752, macro F1 0.556, 빈 alt 적절 적중 103/103, 무관형 예측 1건 -> 사전 등록 기준 4개 모두 충족. 라벨별로는 무의미형 0.933, 파일명형 1.0, 적절 0.886, 불충분형 0.669, 무관형 0.4이고 **중복형, 장식오용형은 0.0**. 상세 표와 혼동행렬은 [results.md](../experiments/exp_02_qlora_finetune/results.md).
+**한계**: 입력이 제로샷과 달라(압축 프롬프트, 512px) 파인튜닝 단독 효과는 분리하지 못했다. 중복형 10건·장식오용형 5건은 표본이 작다. 장식오용형 5건은 전부 대회 경계 사례다. 같은 페이지 클러스터(val 파일명형 19건)가 있어 부호검정은 서술용이다.
+**운영 기록**: 첫 대화형 세션은 1청크 후 소실(2-20절)돼 커밋 실행으로 처음부터 다시 돌렸다. 학습 로그에서 NaN·발산은 없었다. 어댑터는 `checkpoints/checkpoint-470`(git 미추적)에 보관. 다운로드 과정에서 `adapter_config.json`이 `.jsonl`로 저장돼 이름을 바로잡았다.
 
 ## 3. Kaggle 실행 전 보고할 것 (노트북 2절/3절)
 
