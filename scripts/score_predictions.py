@@ -79,7 +79,10 @@ def main() -> None:
     if not args.rules:
         return
 
-    post = {i: apply_rules(records[i].alt_text, preds[i], args.rules) for i in ids}
+    post = {
+        i: apply_rules(records[i].alt_text, preds[i], args.rules, in_link=bool(records[i].in_link), link_dest=records[i].link_dest)
+        for i in ids
+    }
     _print_score(f"후처리 {'+'.join(args.rules)}", ids, records, post)
 
     changed = [i for i in ids if post[i] != preds[i]]

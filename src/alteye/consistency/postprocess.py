@@ -24,7 +24,11 @@ EMPTY_ALT_ALLOWED = frozenset({AltLabel.APPROPRIATE, AltLabel.INSUFFICIENT})
 # 쪽(적절)으로 보내는 단순 규칙이다.
 EMPTY_ALT_FALLBACK = AltLabel.APPROPRIATE
 
-RULE_NAMES = ("empty_alt", "filename_ext")
+# imp_05: alt 끝의 "이미지" 같은 접미는 중복 판정에서 뗀다(train에서 접미 있는 중복형이 81/136).
+_ALT_SUFFIX_RE = re.compile(r"\s*(이미지|사진|아이콘|배너|썸네일|image|icon)\s*$", re.IGNORECASE)
+_WS_RE = re.compile(r"\s+")
+
+RULE_NAMES = ("empty_alt", "filename_ext", "dup_link_text")
 
 
 def constrain_empty_alt(alt_text: str, label: AltLabel) -> AltLabel:
@@ -43,15 +47,34 @@ def filename_extension_rule(alt_text: str, label: AltLabel) -> AltLabel:
     return label
 
 
-_RULES = {
-    "empty_alt": constrain_empty_alt,
-    "filename_ext": filename_extension_rule,
-}
+def duplicate_link_text_rule(alt_text: str, label: AltLabel, in_link: bool, link_dest: str | None) -> AltLabel:
+    """imp_05: 링크 안이고 link_dest가 "X X"처럼 같은 텍스트의 반복이며 alt가 X(끝의 "이미지" 접미 제외)면 중복형으로 보정한다.
+
+    **기각됨(imp_05)**: train에서 정밀도 98%(96/98)였지만 발동한 98건이 서구청·중구청 **2개 페이지**에서 나온 것이었고, val 520건에서는
+    한 건도 발동하지 않았다. 코드와 테스트는 기록용으로 남기되 기본 규칙 조합에 넣지 않는다.
+    """
+    if not in_link or not link_dest:
+        return label
+    tokens = _WS_RE.sub(" ", link_dest).strip().split(" ")
+    half, rem = divmod(len(tokens), 2)
+    if half < 1 or rem or tokens[:half] != tokens[half:]:
+        return label
+    core = _ALT_SUFFIX_RE.sub("", _WS_RE.sub(" ", alt_text).strip()).strip()
+    if core and core == " ".join(tokens[:half]):
+        return AltLabel.DUPLICATE
+    return label
 
 
-def apply_rules(alt_text: str, label: AltLabel, rules: Iterable[str]) -> AltLabel:
+def apply_rules(
+    alt_text: str, label: AltLabel, rules: Iterable[str], *, in_link: bool = False, link_dest: str | None = None
+) -> AltLabel:
     for name in rules:
-        if name not in _RULES:
+        if name not in RULE_NAMES:
             raise ValueError(f"알 수 없는 규칙: {name} (가능: {', '.join(RULE_NAMES)})")
-        label = _RULES[name](alt_text, label)
+        if name == "empty_alt":
+            label = constrain_empty_alt(alt_text, label)
+        elif name == "filename_ext":
+            label = filename_extension_rule(alt_text, label)
+        else:
+            label = duplicate_link_text_rule(alt_text, label, in_link, link_dest)
     return label

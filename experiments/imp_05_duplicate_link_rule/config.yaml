@@ -1,0 +1,28 @@
+exp_id: imp_05_duplicate_link_rule
+stage: 8 (개선)
+date_preregistered: 2026-10-29   # val에 적용하기 전에 고정한 기준
+base_predictions: experiments/predictions/predictions_exp02_part1~4.jsonl   # exp_02 QLoRA, 모델은 그대로
+hypothesis: >
+  H10: exp_02는 val 중복형 10건 중 9건을 불충분형으로 틀렸다. 학습 split에는 중복형이 136건(7%) 있는데, 129건이 링크 안(in_link)이고
+  그중 96건은 link_dest(링크 표시 텍스트)가 "X X"처럼 같은 텍스트가 두 번 반복되고 alt가 그 한 쪽(끝의 "이미지/사진" 접미 제외)과 같은 형태다.
+  이 형태는 규칙 한 줄로 잡힌다. 모델이 이 구조를 못 배운 것이라면 후처리로 중복형 F1이 0에서 오른다.
+rule: >
+  duplicate_link_text: in_link가 참이고, link_dest(공백 정규화)가 앞절과 뒷절이 같은 "X X" 반복 구조이며(토큰 수 2 이상 짝수),
+  alt에서 끝의 접미(이미지|사진|아이콘|배너|썸네일|image|icon)를 뗀 값이 그 반복 단위(X)와 같으면 예측을 중복형으로 바꾼다.
+train_evidence:   # scripts/rule_stats.py, train split 1,880건만 사용
+  precision: "96/98 = 98% (나머지 불충분형 2건)"
+  recall: "96/136 = 71% (중복형 기준)"
+  looser_candidates_rejected: >
+    alt == context_text(정밀도 60%, 재현율 4%), alt in link_dest(45%), 접미 있음 + alt in link_dest(64%)는 정밀도가 낮아 쓰지 않았다.
+adoption_criteria_preregistered: >
+  val 520건에서 exp_02 예측에 규칙을 적용했을 때(1회, 규칙·임계값 변경 없음):
+  (1) 고침(틀림->맞음) > 망침(맞음->틀림)이고 망침은 2건 이하,
+  (2) 중복형 F1 > 0 (현재 0.0),
+  (3) macro F1 >= 0.556 + 0.03 = 0.586,
+  (4) binary F1이 0.752보다 0.01 넘게 떨어지지 않음.
+  네 개 모두 충족하면 채택, 일부면 부분 채택, (1)이 깨지면 기각.
+caveats: >
+  (a) 이 규칙은 모델 개선이 아니라 데이터(크롤링 형식)를 이용한 보정이다. 링크 표시 텍스트가 반복되는 구조는 이 데이터셋의 수집 방식 산물일 수 있어, 다른 데이터에는 일반화되지 않는다.
+  (b) val 중복형이 10건이라 F1 변화는 몇 건에 좌우된다. (c) 규칙 설계 전에 val 중복형 사례 3건을 오류 분석(07 9절 K)에서 봤다. 규칙은 train 통계로만 정했고,
+  val 사례의 문자열은 쓰지 않았다. (d) 대회 평가셋의 중복형 비율은 모른다(val 1.9%, train 7.2%로 두 split 비율이 크게 다름).
+status: 기각(2026-10-29). val 520건에서 규칙 발동 0건, 사전 기준 (1)(2)(3) 미충족. results.md

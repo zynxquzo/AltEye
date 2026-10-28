@@ -44,3 +44,30 @@ def test_apply_rules_unknown_rule_raises():
 def test_apply_rules_combines_in_order():
     assert apply_rules("", AltLabel.MEANINGLESS, ["empty_alt", "filename_ext"]) == AltLabel.APPROPRIATE
     assert apply_rules("a.png", AltLabel.MEANINGLESS, ["empty_alt", "filename_ext"]) == AltLabel.FILENAME
+
+
+def test_dup_link_text_fires_on_repeated_link_text_with_alt_equal_unit():
+    from alteye.consistency.postprocess import duplicate_link_text_rule
+
+    f = duplicate_link_text_rule
+    assert f("교통과 이미지", AltLabel.INSUFFICIENT, True, "교통과 교통과") == AltLabel.DUPLICATE
+    assert f("기성동 행정복지센터", AltLabel.APPROPRIATE, True, "기성동 행정복지센터 기성동 행정복지센터") == AltLabel.DUPLICATE
+    assert f("계약정보공개  ", AltLabel.INSUFFICIENT, True, "계약정보공개\n계약정보공개") == AltLabel.DUPLICATE
+
+
+def test_dup_link_text_does_not_fire_otherwise():
+    from alteye.consistency.postprocess import duplicate_link_text_rule
+
+    f = duplicate_link_text_rule
+    assert f("교통과", AltLabel.INSUFFICIENT, False, "교통과 교통과") == AltLabel.INSUFFICIENT        # 링크 밖
+    assert f("교통과", AltLabel.INSUFFICIENT, True, "교통과") == AltLabel.INSUFFICIENT                # 반복 아님
+    assert f("교통과", AltLabel.INSUFFICIENT, True, "교통과 교통과 교통과") == AltLabel.INSUFFICIENT  # 홀수 토큰
+    assert f("민원과", AltLabel.INSUFFICIENT, True, "교통과 교통과") == AltLabel.INSUFFICIENT         # alt가 다름
+    assert f("이미지", AltLabel.INSUFFICIENT, True, " ") == AltLabel.INSUFFICIENT                     # 빈 link_dest
+    assert f("", AltLabel.INSUFFICIENT, True, "교통과 교통과") == AltLabel.INSUFFICIENT               # 빈 alt
+    assert f("교통과", AltLabel.INSUFFICIENT, True, None) == AltLabel.INSUFFICIENT
+
+
+def test_apply_rules_passes_link_context_to_dup_rule():
+    assert apply_rules("교통과", AltLabel.INSUFFICIENT, ["dup_link_text"], in_link=True, link_dest="교통과 교통과") == AltLabel.DUPLICATE
+    assert apply_rules("교통과", AltLabel.INSUFFICIENT, ["dup_link_text"]) == AltLabel.INSUFFICIENT

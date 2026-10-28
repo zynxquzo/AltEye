@@ -34,7 +34,7 @@ def _dist(rows) -> str:
 
 def _rule_report(name: str, rows, pred_fn, target: str | None = None) -> None:
     hit = [r for r in rows if pred_fn(r)]
-    line = f"  {name}: {_dist(hit)}"
+    line = f"  {name}: {_dist(hit)} | 고유 page {len({r.page_url for r in hit})}"
     if target is not None:
         tp = sum(1 for r in hit if r.label.value == target)
         total = sum(1 for r in rows if r.label.value == target)
