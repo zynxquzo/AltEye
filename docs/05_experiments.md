@@ -27,7 +27,7 @@ Apache 2.0인 Qwen2.5-VL-7B-Instruct를 쓰는 쪽이 안전하다 — 비상업
 | [imp_02_empty_alt_constraint](../experiments/imp_02_empty_alt_constraint/) | 빈 alt인데 적절/불충분형이 아닌 라벨이면 적절로 보정하면 macro F1이 오른다 | 완료(오프라인): macro 0.091→0.143, binary 0.478→0.456 |
 | [imp_03_filename_ext_rule](../experiments/imp_03_filename_ext_rule/) | alt에 이미지 확장자가 있으면 파일명형으로 보정 | 완료(오프라인): 파일명형 F1 0→1.0, 단 val 한 페이지 19건·테스트 0건이라 일반화 불가 |
 | [imp_04_prompt_v11](../experiments/imp_04_prompt_v11/) | 시스템 프롬프트를 가이드라인 v1.1 기준으로 갱신하면 빈 alt 적절 재현율이 오르고 무관형 과다 예측이 줄어든다 | **부분 채택(2026-10-27)**: 기준 4개 중 2개 충족. 무의미형 과다 예측↓, macro 0.091→0.106, 단 빈 alt 적절 6/103·무관형 16건은 미해결 ([08_improvements.md](08_improvements.md) 6절) |
-| [exp_02_qlora_finetune](../experiments/exp_02_qlora_finetune/) | QLoRA 파인튜닝이 제로샷 대비 macro-F1/이진 F1을 올릴 것 | **구현 완료·로컬 검증 통과, Kaggle 벤치마크 대기** (2026-10-27 사용자 승인, 2-18절) |
+| [exp_02_qlora_finetune](../experiments/exp_02_qlora_finetune/) | QLoRA 파인튜닝이 제로샷 대비 macro-F1/이진 F1을 올릴 것 | **벤치마크 완료(2 epoch 약 3.5시간), 학습 대기** (2026-10-27 사용자 승인, 2-18·2-19절) |
 | [exp_03_class_imbalance](../experiments/exp_03_class_imbalance/) | class-weighted loss가 소수 클래스 F1을 올릴 것 | 실행 대기 (exp_02 승인/완료 후) |
 
 모든 실험은 `alteye.metrics.scoring.competition_score()`로 채점해
@@ -697,7 +697,8 @@ Kaggle 벤치마크가 처음 확인한다. 채택 기준(binary ≥ 0.55, macro
 
 **관찰**: Kaggle에서 벤치마크 셀을 실행하자 `FileNotFoundError: 'configs/qlora.yaml'`로 시작 직후 종료했다(GPU 측정은 시작도 못 함).
 **원인**: `--config`, `--model-config` 기본값이 현재 작업 디렉터리 기준 상대 경로였다. 노트북은 `/kaggle/working`에서 `!python {REPO_DIR}/scripts/train_qlora.py`로 실행하므로 리포 안의 `configs/`를 찾지 못한다. 로컬 테스트는 리포 루트에서 돌려서 못 잡았다.
-**조치**: 기본 경로를 스크립트 위치 기준(`REPO_ROOT`)으로 바꾸고 `build_parser()`로 분리, cwd를 바꿔도 기본 경로가 존재하는지 확인하는 `tests/test_train_script_paths.py` 추가. 벤치마크 결과는 아직 없다(재실행 대기).
+**조치**: 기본 경로를 스크립트 위치 기준(`REPO_ROOT`)으로 바꾸고 `build_parser()`로 분리, cwd를 바꿔도 기본 경로가 존재하는지 확인하는 `tests/test_train_script_paths.py` 추가. 
+**벤치마크 재실행 결과(2026-10-28)**: 샘플당 3.36초, step당 26.8초, 최대 VRAM 9.0/14.6GiB, 1/2/3 epoch = 1.8/3.5/5.3시간. 메모리 여유가 충분하고 시간도 사전 추정 범위 안이다. **epoch는 2로 확정**(470 step, 약 3.5시간): val 성적을 보고 정한 것이 아니라 시간 예산 기준이며, 3 epoch(5.3시간)는 소량 데이터 과적합 위험과 세션 종료 위험 대비 이득이 불확실해 택하지 않았다. 다음: 청크 학습(3절 셀).
 
 ## 3. Kaggle 실행 전 보고할 것 (노트북 2절/3절)
 
