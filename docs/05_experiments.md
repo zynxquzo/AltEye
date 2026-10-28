@@ -693,6 +693,12 @@ val 정답 4건에 예측 20건(Qwen)이라 이 기준을 프롬프트에 반영
 **한계(중요)**: 학습 코드는 **실제 7B 4bit 모델과 GPU에서 한 번도 실행해 보지 않았다.** 작은 모델로 로직은 검증했지만 bitsandbytes 4bit + gradient checkpointing + fp16 AMP 조합의 메모리·수치 안정성은
 Kaggle 벤치마크가 처음 확인한다. 채택 기준(binary ≥ 0.55, macro ≥ 0.30, 빈 alt 적절 ≥ 50, 무관형 예측 ≤ 10)은 결과 전에 `experiments/exp_02_qlora_finetune/config.yaml`에 고정했다.
 
+## 2-19. exp_02 벤치마크 1차 실행 실패: 설정 파일 경로 (2026-10-28)
+
+**관찰**: Kaggle에서 벤치마크 셀을 실행하자 `FileNotFoundError: 'configs/qlora.yaml'`로 시작 직후 종료했다(GPU 측정은 시작도 못 함).
+**원인**: `--config`, `--model-config` 기본값이 현재 작업 디렉터리 기준 상대 경로였다. 노트북은 `/kaggle/working`에서 `!python {REPO_DIR}/scripts/train_qlora.py`로 실행하므로 리포 안의 `configs/`를 찾지 못한다. 로컬 테스트는 리포 루트에서 돌려서 못 잡았다.
+**조치**: 기본 경로를 스크립트 위치 기준(`REPO_ROOT`)으로 바꾸고 `build_parser()`로 분리, cwd를 바꿔도 기본 경로가 존재하는지 확인하는 `tests/test_train_script_paths.py` 추가. 벤치마크 결과는 아직 없다(재실행 대기).
+
 ## 3. Kaggle 실행 전 보고할 것 (노트북 2절/3절)
 
 `notebooks/01_zeroshot_baseline.ipynb`는 로컬 CPU 실측치(353.6초/건)를

@@ -131,10 +131,15 @@ def benchmark(model, dataset: SFTDataset, tcfg: TrainConfig, steps: int, device)
     print("메모리가 빠듯하면(80% 이상) max_seq_len이나 max_image_side를 줄이고, 시간이 예산을 넘으면 epoch를 줄인다.")
 
 
-def main() -> None:
+REPO_ROOT = Path(__file__).resolve().parents[1]
+
+
+def build_parser() -> argparse.ArgumentParser:
+    # 기본 경로는 현재 작업 디렉터리가 아니라 이 스크립트가 있는 리포 기준이다. Kaggle 노트북은 /kaggle/working에서
+    # `!python {REPO_DIR}/scripts/train_qlora.py`로 실행하므로 'configs/...' 같은 상대 경로는 못 찾는다(2026-10-28 실제로 실패).
     p = argparse.ArgumentParser(description="exp_02 QLoRA 학습")
-    p.add_argument("--config", default="configs/qlora.yaml")
-    p.add_argument("--model-config", default="configs/model.yaml")
+    p.add_argument("--config", default=str(REPO_ROOT / "configs" / "qlora.yaml"))
+    p.add_argument("--model-config", default=str(REPO_ROOT / "configs" / "model.yaml"))
     p.add_argument("--processed-records", required=True)
     p.add_argument("--raw-records", required=True)
     p.add_argument("--images-dir", required=True, help="3단계 전처리 이미지 디렉터리")
@@ -145,7 +150,11 @@ def main() -> None:
     p.add_argument("--benchmark", action="store_true", help="학습하지 않고 step당 시간·VRAM만 잰다")
     p.add_argument("--benchmark-steps", type=int, default=5)
     p.add_argument("--no-resume", action="store_true")
-    args = p.parse_args()
+    return p
+
+
+def main() -> None:
+    args = build_parser().parse_args()
 
     if not torch.cuda.is_available():
         sys.exit("CUDA GPU가 필요하다(Kaggle T4). 로컬 CPU에서는 tests/test_training_tiny.py로 코드만 검증한다.")
