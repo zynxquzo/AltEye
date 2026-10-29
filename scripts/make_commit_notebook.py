@@ -70,7 +70,9 @@ out.append(md(
 
 TAG = ARGS.exp
 for c in out:
-    c["source"] = [ln.replace("exp02", TAG) for ln in c["source"]]
+    src = c["source"]
+    lines = src.splitlines(keepends=True) if isinstance(src, str) else src  # 원본 노트북은 셀 내용을 문자열로 두기도 한다
+    c["source"] = [ln.replace("exp02", TAG) for ln in lines]
 nb["cells"] = out
 DST.write_text(json.dumps(nb, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 print("cells:", len(out), "->", DST)
