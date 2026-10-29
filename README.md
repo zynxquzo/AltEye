@@ -132,6 +132,6 @@ pytest
 | 6. 성능 비교 | 진행중 | [docs/06_results_comparison.md](docs/06_results_comparison.md) — Qwen·VARCO 제로샷 + exp_01 문맥 ablation 결과·오분류 패턴 기록, exp_02(binary 0.752 / macro 0.556), exp_03(0.765 / 0.618) 결과 반영 |
 | 7. 오류 분석 | 진행중 | [docs/07_error_analysis.md](docs/07_error_analysis.md) — exp_00 기준 8개 오류 유형 × 3사례, 정량 패턴(빈 alt 79% 적절/21% 불충분형 등), 8단계 가설 H1~H6. exp_01 결과로 보강 예정 |
 | 8. 개선 | 진행중 | [docs/08_improvements.md](docs/08_improvements.md) — imp_02(빈 alt 라벨 보정)·imp_03(파일명 규칙) 오프라인 결과 나옴(둘 다 val 한정 효과, 근거·한계 명시), imp_01(빈 alt 설명 프롬프트)은 실행 결과 실패(빈 alt 147건에서 적절 예측 0→2건)로 채택 안 함. imp_04(시스템 프롬프트를 가이드라인 v1.1로 갱신)는 실행 결과 부분 채택(사전 기준 4개 중 2개: macro 0.091→0.106, 단 빈 alt 적절 6/103·무관형 16건 미해결). imp_05(중복형 구조 규칙)는 exp_02 예측에 적용했으나 val에서 0건 발동해 기각(규칙 근거가 2개 페이지 클러스터), exp_03(클래스 가중 손실)은 실행 완료·채택(macro F1 0.556→0.618, 중복형 F1 0→0.571, 대가로 무의미형 F1 0.933→0.483) |
-| 9. 최종 서비스화 | 미착수 | |
+| 9. 최종 서비스화 | 진행중 | [docs/09_deployment.md](docs/09_deployment.md) — FastAPI `POST /v1/judge` + 데모 페이지(`scripts/serve.py`), 실패 처리 표, 테스트 15건 통과(2026-10-29). 지연시간은 T4 평가 실측 평균 약 2.5초/건. **미완**: GPU에서 실제 모델 서버 경유 실측, 실모델 스크린샷, exp_03 어댑터 로컬 백업 |
 
 데이터 도착 후 할 일과 주차별 로드맵은 [TODO.md](TODO.md) 참고.

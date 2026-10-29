@@ -8,8 +8,14 @@ version = "0.1.0"
 description = "AltEye - 이미지·문맥 정합성 기반 한국어 alt 텍스트 품질 판정 모델"
 requires-python = ">=3.10"
 
+[project.optional-dependencies]
+serve = ["fastapi>=0.110", "uvicorn>=0.29", "python-multipart>=0.0.9", "httpx>=0.27"]
+
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+"alteye.service" = ["demo.html"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
