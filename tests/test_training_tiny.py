@@ -192,3 +192,35 @@ def test_ft_compact_prompt_is_short(processor):
     assert n < 400, f"압축 프롬프트가 {n}토큰이다. 학습 시간을 줄이려는 목적에 어긋난다"
     for label in AltLabel:
         assert label.value in text
+
+
+def test_class_weights_mean_one_ordered_and_capped():
+    from alteye.training.weights import class_weights, sample_weights
+
+    labels = ["적절"] * 100 + ["불충분형"] * 30 + ["중복형"] * 10 + ["파일명형"] * 1
+    w = class_weights(labels, power=0.5, cap=100.0)
+    assert w["적절"] < w["불충분형"] < w["중복형"] < w["파일명형"]
+    sw = sample_weights(labels, power=0.5, cap=100.0)
+    assert abs(sum(sw) / len(sw) - 1.0) < 1e-9          # 상한이 걸리지 않으면 평균 1
+    assert max(class_weights(labels, power=0.5, cap=2.0).values()) <= 2.0
+    assert class_weights(["a", "a", "b", "b"]) == {"a": 1.0, "b": 1.0}
+
+
+def test_sample_weights_scale_gradient_and_zero_weights_freeze_lora(processor, tmp_path):
+    ds = _dataset(processor, tmp_path, 4)
+    cfg = TrainConfig(epochs=1, grad_accum=2, lr=1e-2, save_steps=100, seed=3)
+    device = torch.device("cpu")
+    quiet = lambda *_: None  # noqa: E731
+
+    def trained(weights):
+        m = _lora_model(0)
+        before = {n: p.detach().clone() for n, p in m.named_parameters() if p.requires_grad}
+        run_training(m, ds, cfg, tmp_path / "ck", device, save=False, log=quiet, sample_weights=weights)
+        return before, {n: p for n, p in m.named_parameters() if p.requires_grad}
+
+    before, after = trained([0.0] * len(ds))
+    assert all(torch.equal(before[n], after[n]) for n in before), "가중치 0이면 LoRA가 변하면 안 된다"
+    before, after = trained([1.0] * len(ds))
+    assert any(not torch.equal(before[n], after[n]) for n in before)
+    with pytest.raises(ValueError):
+        run_training(_lora_model(0), ds, cfg, tmp_path / "ck2", device, save=False, log=quiet, sample_weights=[1.0])

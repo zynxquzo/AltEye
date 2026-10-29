@@ -1,27 +1,42 @@
 exp_id: exp_03_class_imbalance
+stage: 5 (실험)
+date_preregistered: 2026-10-29   # 학습·val 평가 전에 고정한 기준
 hypothesis: >
-  class-weighted loss를 켠 QLoRA 파인튜닝(exp_02)이 미적용 대비 소수
-  클래스(무의미형 22건/전체 0.9%, 파일명형 26건, 장식오용형 26건 —
-  02_eda.md 1절) F1을 끌어올리고, 그 결과 macro-F1이 오를 것이다.
-  단 소수 클래스 val 표본이 매우 적어(무의미형 val 7건,
-  03_preprocessing.md 4-3절) 노이즈가 클 수 있으므로 단일 seed 비교가
-  아니라 결과 해석 시 이 한계를 함께 기록한다.
+  exp_02는 중복형(val 10건)과 장식오용형(val 5건)을 한 건도 못 맞혔다(F1 0.0). 학습 데이터에서 소수 클래스(장식오용형 21, 무의미형 17, 무관형 11,
+  파일명형 7)의 손실 기여가 작아서 그렇다면, 샘플별 클래스 가중 손실로 소수 클래스를 키우면 이 라벨의 F1이 오르고 macro F1이 오른다.
+  반대로 오류 원인이 "데이터의 페이지 다양성 부족"(imp_05에서 중복형 136건이 12개 페이지에서 나온 것을 확인)이면 가중치를 줘도 같은 템플릿을
+  더 세게 외울 뿐이라 개선이 없을 것이다. 이 실험은 두 설명 중 어느 쪽이 맞는지 가르는 데 쓴다.
 seed: 42
-depends_on: exp_02_qlora_finetune   # 동일 베이스 학습 설정, class_weighted_loss만 토글
-variants:
-  - variant_id: class_weight_off
-    config_override: {training: {class_weighted_loss: false}}
-  - variant_id: class_weight_on
-    config_override: {training: {class_weighted_loss: true}}   # configs/qlora.yaml 기본값
-focal_loss_note: >
-  03_preprocessing.md 5절 후보 중 focal loss는 이번 1차 비교에서 제외.
-  class weight보다 구현 복잡도가 높고(감마·알파 튜닝 필요), 데이터 규모
-  (train 1,880건)에서 두 가지를 동시에 비교하면 어느 변화가 기여했는지
-  분리하기 어렵다(가설-실험 1:1 원칙). class weight 결과를 보고 필요 시
-  후속 실험(exp_04)으로 돌린다.
-metric_focus:
-  - macro_f1_7class
-  - per_label_f1.무의미형
-  - per_label_f1.파일명형
-  - per_label_f1.장식오용형
-status: 실행 대기 (exp_02 완료 후 진행, exp_02와 동일하게 Kaggle GPU 필요 + 사용자 승인 필요)
+control: exp_02_qlora_finetune   # class_weighted_loss=false. 같은 설정, 같은 seed. 재실행하지 않고 exp_02 결과를 대조군으로 쓴다
+change: >
+  configs/qlora_exp03.yaml: class_weighted_loss true, 가중치 = 역빈도의 제곱근을 학습 샘플 평균 1로 정규화, 상한 5.0.
+  그 밖의 모든 설정(LoRA, lr, epoch 2, ft_compact 프롬프트, 512px, train 1,880건, 학습 순서 seed)은 exp_02와 같다.
+weights:   # 실제 train 1,880건 계산값
+  적절: 0.64      # 1251건
+  불충분형: 1.09  # 437건
+  중복형: 1.95    # 136건
+  장식오용형: 4.97 # 21건
+  무의미형: 5.0   # 17건 (상한)
+  무관형: 5.0     # 11건 (상한)
+  파일명형: 5.0   # 7건 (상한)
+code:
+  weights: src/alteye/training/weights.py
+  loop: src/alteye/training/loop.py (run_training의 sample_weights)
+  train: scripts/train_qlora.py --config configs/qlora_exp03.yaml
+  notebook: notebooks/03_class_weight_commit_run.ipynb (Save & Run All, scripts/make_commit_notebook.py --exp exp03로 생성)
+  tests: tests/test_training_tiny.py (가중치 정규화·순서·상한, 가중치 0이면 LoRA 불변)
+evaluation: checkpoint-470 하나, val 520건 1회(변형이 하나뿐이라 val을 한 번만 쓴다). 비교 대상은 exp_02 val 결과.
+adoption_criteria_preregistered: >
+  exp_02(binary 0.752, macro 0.556, 적절 F1 0.886, 중복형·장식오용형 F1 0.0) 대비:
+  (1) macro F1 >= 0.586 (+0.03),
+  (2) 중복형 + 장식오용형을 맞힌 건수의 합 >= 3 (exp_02는 0),
+  (3) binary F1 >= 0.722 (-0.03 이내),
+  (4) 적절 F1 >= 0.836 (-0.05 이내, 다수 클래스 붕괴 방지).
+  네 개 모두 충족하면 채택, (1)(2) 중 하나만 충족이거나 (3)(4)가 깨지면 부분 채택 또는 기각으로 기록한다. (1)과 (2)가 모두 깨지면 기각이다.
+  보조: exp_02와 예측이 달라진 레코드의 정오 변화(고침/망침)를 같이 보고한다.
+caveats: >
+  (a) 중복형 10건, 장식오용형 5건이라 한두 건이 F1을 크게 움직인다. 라벨 하나가 0에서 0.2만 돼도 macro F1이 약 0.03 오르므로 기준 (1)은 사실상
+  "한 라벨이 살아나는가"다. 그래서 (2)로 맞힌 건수도 같이 요구한다. (b) val 장식오용형 5건은 전부 대회 경계 사례다. (c) 단일 seed, 단일 실행이라
+  학습 무작위성(순서, LoRA 초기값)의 분산을 모른다. exp_02와의 차이 일부는 이 분산일 수 있다. (d) 가중치 power 0.5와 상한 5.0은 사전에 정한
+  한 가지 설정이고, 값을 val 점수로 고르지 않는다.
+status: 구현·로컬 검증 완료, Kaggle 실행 대기 (val 미평가)

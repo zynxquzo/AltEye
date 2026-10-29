@@ -4,12 +4,16 @@
 결과물이 버전 Output에 저장된다. 그래서 학습 470스텝을 한 번에 돌리고, 끝난 것을 확인한 뒤에만 val 520건을 한 번 평가한다.
 원본 노트북의 셀을 그대로 가져오고(환경·전처리·평가), 학습과 안전 장치 셀만 새로 쓴다.
 """
+import argparse
 import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "notebooks" / "02_qlora_finetune.ipynb"
-DST = ROOT / "notebooks" / "02b_qlora_commit_run.ipynb"
+ap = argparse.ArgumentParser()
+ap.add_argument("--exp", choices=["exp02", "exp03"], default="exp02")
+ARGS = ap.parse_args()
+DST = ROOT / "notebooks" / ("02b_qlora_commit_run.ipynb" if ARGS.exp == "exp02" else "03_class_weight_commit_run.ipynb")
 
 nb = json.loads(SRC.read_text(encoding="utf-8"))
 cells = nb["cells"]
@@ -24,6 +28,7 @@ def code(text):
 
 
 BS = chr(92)
+CONFIG_ARG = "" if ARGS.exp == "exp02" else "  --config {REPO_DIR}/configs/qlora_exp03.yaml" + BS + chr(10)
 TRAIN = (
     "# 전체 학습(epoch 2 = 470스텝, 약 4시간). 청크로 나누지 않는다: 커밋 실행은 세션이 끊기지 않는다.\n"
     "# 25스텝마다 체크포인트를 저장하므로 실행이 중간에 실패해도 직전 체크포인트가 Output에 남는다.\n"
@@ -32,7 +37,8 @@ TRAIN = (
     "  --raw-records {TRAIN_RECORDS}" + BS + "\n"
     "  --images-dir {PROCESSED_TRAIN_DIR}/images" + BS + "\n"
     "  --raw-images-dir {TRAIN_IMAGES}" + BS + "\n"
-    "  --out-dir {CHECKPOINT_DIR} 2>&1 | tee {WORK_DIR}/train_log.txt\n"
+    + CONFIG_ARG
+    + "  --out-dir {CHECKPOINT_DIR} 2>&1 | tee {WORK_DIR}/train_log.txt\n"
 )
 GUARD = (
     "# 학습이 끝까지 갔는지 확인한다. 중간 체크포인트로 val을 평가하면 '한 번만 평가' 원칙이 깨지므로 여기서 멈춘다.\n"
@@ -44,7 +50,7 @@ GUARD = (
 
 out = []
 out.append(md(
-    "# exp_02 QLoRA — 커밋 실행(Save & Run All)용\n\n"
+    ("# exp_02 QLoRA" if ARGS.exp == "exp02" else "# exp_03 QLoRA + 클래스 가중 손실") + " — 커밋 실행(Save & Run All)용\n\n"
     "대화형 세션이 끊겨 학습을 잃은 뒤(2026-10-28) 만든 노트북이다. **Save Version → Save & Run All(Commit)**으로 실행하면 브라우저를 닫아도 끝까지 돈다. "
     "순서: 환경·전처리 → 전체 학습(470스텝, 약 4시간) → 학습 완료 확인 → val 520건 평가(4파트). 결과물은 버전의 Output에 저장된다.\n\n"
     "- 설정은 `02_qlora_finetune.ipynb`와 같다(epoch 2, ft_compact, 512px, val은 학습에 쓰지 않음). 벤치마크는 이미 했으므로 건너뛴다.\n"
@@ -62,6 +68,9 @@ out.append(md(
     "`checkpoints/checkpoint-470`(어댑터 + 옵티마이저), `checkpoints/train_manifest.json`. 예측 jsonl은 git에 커밋하지 않는다."
 ))
 
+TAG = ARGS.exp
+for c in out:
+    c["source"] = [ln.replace("exp02", TAG) for ln in c["source"]]
 nb["cells"] = out
 DST.write_text(json.dumps(nb, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 print("cells:", len(out), "->", DST)

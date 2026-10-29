@@ -124,8 +124,11 @@ def run_training(
     save: bool = True,
     resume: bool = True,
     log=print,
+    sample_weights: list[float] | None = None,
 ) -> dict:
     out_dir = Path(out_dir)
+    if sample_weights is not None and len(sample_weights) != len(dataset):
+        raise ValueError(f"sample_weights 길이 {len(sample_weights)} != 데이터셋 {len(dataset)}")
     params = [p for p in model.parameters() if p.requires_grad]
     if not params:
         raise ValueError("학습 가능한 파라미터가 없음(LoRA가 붙지 않았나?)")
@@ -163,7 +166,7 @@ def run_training(
             if not torch.isfinite(loss):
                 log(f"[경고] step {step + 1} 샘플 {i}: loss가 유한하지 않아 건너뜀")
                 continue
-            scaled = loss / len(idxs)
+            scaled = loss * (1.0 if sample_weights is None else sample_weights[i]) / len(idxs)
             (scaler.scale(scaled) if scaler is not None else scaled).backward()
             loss_sum += float(loss.item())
             counted += 1

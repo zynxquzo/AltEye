@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 import argparse
+import collections
 import json
 import random
 import sys
@@ -31,6 +32,7 @@ from alteye.role_classifier.heuristic import HeuristicRoleClassifier  # noqa: E4
 from alteye.training.data import SFTDataset, collate_single  # noqa: E402
 from alteye.training.loop import TrainConfig, run_training, steps_per_epoch  # noqa: E402
 from alteye.training.lora import make_lora_config  # noqa: E402
+from alteye.training.weights import class_weights, sample_weights  # noqa: E402
 
 
 def load_train_records(processed_path: str, raw_path: str):
@@ -169,7 +171,6 @@ def main() -> None:
         save_steps=t["save_steps"], keep_last=t["save_total_limit"], seed=t["seed"], use_amp=True,
     )
     assert t["per_device_train_batch_size"] == 1, "배치 크기는 1만 지원한다(T4 메모리)"
-    assert not t.get("class_weighted_loss", False), "class_weighted_loss는 exp_03에서 구현한다(아직 미구현)"
 
     records = load_train_records(args.processed_records, args.raw_records)
     roles = HeuristicRoleClassifier().predict_batch(records)
@@ -182,13 +183,25 @@ def main() -> None:
     dataset = filter_by_length(dataset, d["max_seq_len"], out_dir / "train_manifest.json", settings)
     print(f"[데이터] 학습 {len(dataset)}건, epoch {tcfg.epochs}, grad_accum {tcfg.grad_accum} -> 총 {steps_per_epoch(len(dataset), tcfg.grad_accum) * tcfg.epochs}스텝")
 
+    weights = None
+    if t.get("class_weighted_loss", False):
+        labels = [r.label.value for r in dataset.records]
+        power, cap = t.get("class_weight_power", 0.5), t.get("class_weight_cap", 5.0)
+        table = class_weights(labels, power, cap)
+        counts = collections.Counter(labels)
+        print(f"[클래스 가중 손실] power {power}, cap {cap}")
+        for c, w in sorted(table.items(), key=lambda kv: -counts[kv[0]]):
+            print(f"  {c}: {counts[c]}건 -> 가중치 {w:.2f}")
+        weights = sample_weights(labels, power, cap)
+
     model = build_model(cfg, base_model)
     device = torch.device("cuda:0")
     if args.benchmark:
         benchmark(model, dataset, tcfg, args.benchmark_steps, device)
         return
     summary = run_training(
-        model, dataset, tcfg, out_dir, device, max_steps_this_run=args.max_steps_this_run, save=True, resume=not args.no_resume
+        model, dataset, tcfg, out_dir, device, max_steps_this_run=args.max_steps_this_run, save=True, resume=not args.no_resume,
+        sample_weights=weights,
     )
     print("\n[요약]", json.dumps(summary, ensure_ascii=False))
     if summary.get("end_step") == summary["total_steps"]:

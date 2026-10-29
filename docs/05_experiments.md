@@ -27,8 +27,8 @@ Apache 2.0인 Qwen2.5-VL-7B-Instruct를 쓰는 쪽이 안전하다 — 비상업
 | [imp_02_empty_alt_constraint](../experiments/imp_02_empty_alt_constraint/) | 빈 alt인데 적절/불충분형이 아닌 라벨이면 적절로 보정하면 macro F1이 오른다 | 완료(오프라인): macro 0.091→0.143, binary 0.478→0.456 |
 | [imp_03_filename_ext_rule](../experiments/imp_03_filename_ext_rule/) | alt에 이미지 확장자가 있으면 파일명형으로 보정 | 완료(오프라인): 파일명형 F1 0→1.0, 단 val 한 페이지 19건·테스트 0건이라 일반화 불가 |
 | [imp_04_prompt_v11](../experiments/imp_04_prompt_v11/) | 시스템 프롬프트를 가이드라인 v1.1 기준으로 갱신하면 빈 alt 적절 재현율이 오르고 무관형 과다 예측이 줄어든다 | **부분 채택(2026-10-27)**: 기준 4개 중 2개 충족. 무의미형 과다 예측↓, macro 0.091→0.106, 단 빈 alt 적절 6/103·무관형 16건은 미해결 ([08_improvements.md](08_improvements.md) 6절) |
+| [exp_03_class_imbalance](../experiments/exp_03_class_imbalance/) | 클래스 가중 손실이 중복형·장식오용형 F1을 올릴 것 | **구현 완료·로컬 검증, Kaggle 실행 대기** (2-23절) |
 | [exp_02_qlora_finetune](../experiments/exp_02_qlora_finetune/) | QLoRA 파인튜닝이 제로샷 대비 macro-F1/이진 F1을 올릴 것 | **완료, 사전 기준 4개 모두 충족** (binary 0.752 / macro 0.556, 2-21절) |
-| [exp_03_class_imbalance](../experiments/exp_03_class_imbalance/) | class-weighted loss가 소수 클래스 F1을 올릴 것 | 실행 대기 (exp_02 승인/완료 후) |
 
 모든 실험은 `alteye.metrics.scoring.competition_score()`로 채점해
 **binary F1 / macro F1(7class) / weighted score / 라벨별 F1**을 동일한
@@ -721,6 +721,14 @@ Kaggle 벤치마크가 처음 확인한다. 채택 기준(binary ≥ 0.55, macro
 **결과**: val 520건에서 규칙이 **0건 발동**, 모든 점수 불변. 기준 (1)(2)(3) 미충족 -> 기각.
 **원인**: train 발동 98건이 고유 page 2개(서구청, 중구청)에서 나온 것이었다. train 중복형 136건도 고유 page는 12개다. 정밀도가 높아 보인 것은 페이지 템플릿 때문이었고 val(다른 도메인)에서는 구조가 달랐다. 상세: [results.md](../experiments/imp_05_duplicate_link_rule/results.md).
 **후속**: 규칙 통계는 고유 page 수와 함께 본다(`scripts/rule_stats.py` 보강). exp_03(클래스 가중 손실)은 중복형이 "건수는 많지만 페이지 다양성이 없다"는 점 때문에 효과가 제한적일 수 있다.
+
+## 2-23. exp_03 클래스 가중 손실 구현 (실행 대기, 2026-10-29)
+
+**ID / 가설**: exp_03_class_imbalance. exp_02가 못 맞힌 중복형·장식오용형이 소수 클래스의 손실 기여 부족 때문이라면 클래스 가중 손실로 F1이 오른다. 원인이 페이지 다양성 부족(imp_05에서 확인)이라면 가중치를 줘도 개선이 없을 것이다. 실험은 두 설명을 가르는 용도다.
+**설정**: exp_02와 모든 설정 동일(seed 42 포함), `configs/qlora_exp03.yaml`에서 `class_weighted_loss`만 true. 샘플별 가중치 = 역빈도의 제곱근을 평균 1로 정규화, 상한 5.0(적절 0.64, 불충분형 1.09, 중복형 1.95, 장식오용형 4.97, 무의미형·무관형·파일명형 5.0). 완전 역빈도는 7건 클래스가 180배 무거워져 쓰지 않았다. 대조군은 재실행 없이 exp_02 결과를 쓴다.
+**사전 등록 기준**(val 520건, 평가 1회): macro F1 >= 0.586, 중복형+장식오용형 적중 합 >= 3, binary F1 >= 0.722, 적절 F1 >= 0.836. 모두 충족하면 채택. `experiments/exp_03_class_imbalance/config.yaml`.
+**구현**: `src/alteye/training/weights.py`, `run_training(sample_weights=...)`, 테스트 2건(가중치 정규화·순서·상한, 가중치 0이면 LoRA 불변). 노트북 `notebooks/03_class_weight_commit_run.ipynb`.
+**한계**: 단일 seed라 학습 무작위성 분산을 모른다. 표본이 작아 한두 건이 결과를 좌우한다. 결과는 아직 없다.
 
 ## 3. Kaggle 실행 전 보고할 것 (노트북 2절/3절)
 

@@ -25,7 +25,7 @@ training:
   warmup_ratio: 0.03
   weight_decay: 0.0
   max_grad_norm: 1.0
-  class_weighted_loss: false          # exp_02는 가중치 없음. exp_03에서 토글(아직 미구현, true면 학습 스크립트가 중단한다)
+  class_weighted_loss: false          # exp_02는 가중치 없음. exp_03은 configs/qlora_exp03.yaml(true)로 따로 돌린다
   seed: 42
   # Kaggle 세션이 실행 도중 종료된 적이 있어(05_experiments.md 2-14) 25스텝(약 200샘플)마다 저장하고 최근 2개만 보관한다.
   # 체크포인트 하나는 어댑터 + 옵티마이저 상태라 수백 MB다. 한 번 실행이 끝날 때마다 다운로드해 둘 것.
