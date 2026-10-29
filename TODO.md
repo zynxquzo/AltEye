@@ -107,7 +107,7 @@
 - [ ] 대회 공식 이진/macro-F1 가중치 공지 시 `src/alteye/metrics/scoring.py`
       의 기본 가중치(현재 0.5/0.5 자리 표시) 갱신
 - [ ] 제로샷 대비 파인튜닝 모델의 binary F1 / macro-F1 개선폭 기록
-- [ ] 최종 제출 CSV(`record_id, label`) 생성 스크립트 작성
+- [x] 최종 제출 CSV(`record_id, label`) 생성 스크립트 작성 (`scripts/make_submission.py`, 2026-10-29)
 - [ ] 에러 분석: 혼동행렬로 어떤 유형 쌍이 자주 헷갈리는지 확인
 
 ## 주차별 로드맵 (역산)

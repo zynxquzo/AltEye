@@ -1,7 +1,7 @@
 # 09. 최종 서비스화
 
 **최종 수정일**: 2026-10-29
-**상태**: 진행중 (API·데모·실패 처리 구현 및 테스트 완료. GPU에서의 실제 모델 서빙 실측과 스크린샷은 미완)
+**상태**: 진행중 (API·데모·실패 처리 구현 및 테스트 완료, test 추론 노트북·제출 CSV 도구 준비 완료. Kaggle 실행, 리더보드 제출, GPU 서빙 실측과 스크린샷은 미완)
 
 ## 1. 무엇을 서비스하는가
 
@@ -142,3 +142,23 @@ python scripts/serve.py --backend hf --adapter-path path/to/checkpoint-470
 - 근거 문장이 없다. 라벨만 출력하도록 학습했다.
 - 인증, 속도 제한, 다중 GPU 배포는 범위 밖이다.
 - exp_03 어댑터를 Kaggle Output에서 내려받아 로컬에 백업해야 한다.
+
+## 9. 리더보드 제출 (test 600건, 2026-10-29 준비)
+
+제출 CSV는 `record_id,label` 헤더, 600행, 라벨 7종이다. 정답은 대회 측이 가지고 있어 우리는 test 점수를 미리 계산할 수 없다. val에서 낸 점수(exp_03 binary 0.765, macro 0.618)가 기대치이며, test에서 같다는 보장은 없다.
+
+### 절차와 도구
+| 단계 | 도구 | 비고 |
+|---|---|---|
+| test 추론 | `notebooks/04_test_inference.ipynb`(`scripts/make_test_notebook.py`로 생성) | Kaggle 커밋 실행. 어댑터는 학습 노트북 Output을 Input으로 추가해 자동 탐색, 후보가 하나가 아니면 중단 |
+| 제출 CSV 생성·검증 | `scripts/make_submission.py` | sample_submission과 ID 집합·순서 일치, 7범주, 예측 누락 시 중단(`--fill-missing`을 줘야만 채움), BOM 없는 UTF-8 |
+| 제출 전 확인 | 로컬에서 같은 스크립트로 재검증 | |
+
+### 로컬 사전 검증 (GPU 없이 한 것)
+- test 데이터(`koaltq_test_public`) 600건이 스키마 검증을 통과하고 이미지 600장이 모두 존재한다. records.csv와 sample_submission.csv의 md5가 노트북에 적은 값과 같다.
+- test 전처리(`preprocess_data.py --split test`): 600건 전부 성공(ok 590, SVG 래스터화 10).
+- 더미 백엔드로 `eval_zeroshot.py`(test CSV 입력) -> `make_submission.py`까지 끝까지 돌려 600행 CSV가 만들어지는 것을 확인했다. 모델 추론 자체는 Kaggle에서만 실행할 수 있어 이 부분은 미검증이다.
+- 단위 테스트 6건(순서, BOM 없음, 누락 중단, 명시적 채움, 모르는 ID·잘못된 라벨 거부, 잘린 마지막 줄, 파일 간 덮어쓰기).
+
+### 참고: 대회 측 베이스라인
+참가자용 README는 제로샷 VLM 베이스라인이 이 test 600건에서 macro-F1 0.513, 이진 F1 0.687이라고 알린다. 우리 제로샷(Qwen2.5-VL-7B)은 val에서 0.091 / 0.48이었다. 두 베이스라인은 모델, 프롬프트, 평가 데이터가 달라 직접 비교할 수 없다.
