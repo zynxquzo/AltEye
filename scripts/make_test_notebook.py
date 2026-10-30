@@ -27,7 +27,7 @@ def code(text):
 
 BS = chr(92)
 ADAPTER = '''# 어댑터 폴더를 /kaggle/input 아래에서 찾는다. 학습 노트북의 Output을 Input으로 추가하면 .../checkpoints/checkpoint-470 으로 들어온다.
-# 후보가 정확히 하나가 아니면 멈춘다(exp_02와 exp_03 어댑터가 같이 들어 있으면 어느 것으로 제출하는지 모호해지므로).
+# checkpoint-470 후보가 정확히 하나가 아니면 멈춘다(exp_02와 exp_03 어댑터가 같이 들어 있으면 어느 것으로 제출하는지 모호해지므로).
 # 직접 정하려면 ADAPTER_DIR에 경로를 적는다.
 import glob
 import os
@@ -38,7 +38,9 @@ if not ADAPTER_DIR:
     found = sorted(glob.glob("/kaggle/input/**/adapter_config.json", recursive=True))
     found = [os.path.dirname(p) for p in found if os.path.exists(os.path.join(os.path.dirname(p), "adapter_model.safetensors"))]
     print("어댑터 후보:", *found, sep="\\n  ")
-    assert len(found) == 1, "어댑터 폴더가 정확히 하나여야 합니다. 위 후보를 보고 ADAPTER_DIR을 직접 지정하세요."
+    # 학습은 마지막 체크포인트 둘(예: 450, 470)을 남긴다. 제출에는 학습이 끝난 checkpoint-470만 쓴다.
+    found = [p for p in found if os.path.basename(p) == "checkpoint-470"]
+    assert len(found) == 1, "checkpoint-470 어댑터가 정확히 하나여야 합니다. 위 후보를 보고 ADAPTER_DIR을 직접 지정하세요."
     ADAPTER_DIR = found[0]
 for name in ["adapter_config.json", "adapter_model.safetensors"]:
     assert os.path.exists(os.path.join(ADAPTER_DIR, name)), f"{name} 없음: {ADAPTER_DIR}"
