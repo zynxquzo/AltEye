@@ -179,7 +179,12 @@ python scripts/serve.py --backend hf --adapter-path path/to/checkpoint-470
 |---|---|---|
 | 제출 CSV | `experiments/test_submission/submission_exp03.csv` | 준비 완료 |
 | 문서자료 zip | `submission/AltEye_문서자료.zip` (설명 문서 docx + 원본 md) | 준비 완료. 원문은 `docs/report/AltEye_설명문서.md`, 변환은 `scripts/build_report_docx.py` |
-| 모델자료 zip | (어댑터 + 실행 매뉴얼) | **미완**: 어댑터(`adapter_model.safetensors`, `adapter_config.json`)를 Kaggle에서 받아야 한다 |
+| 모델자료 zip | `submission/AltEye_모델자료.zip` (142.8MB: exp_03 어댑터, 코드·설정 59개, 실행 매뉴얼, CHECKSUMS) | 준비 완료. 용량 때문에 git에는 없고 `scripts/build_model_zip.py --adapter-dir checkpoints/exp03_checkpoint-470`로 만든다. 매뉴얼 원문은 `docs/report/모델_실행_매뉴얼.md` |
 
 설명 문서 구성: 개요, 활용 데이터, 모델 개발 방법, 실험 및 평가(한계 포함), 서비스화, 기대효과, 재현 방법. 문서의 수치는 모두 이 저장소의 05~09 문서에서 가져왔고, 평가 데이터 점수는 아직 모르므로 쓰지 않았다.
+
+### 모델자료 zip 검증
+- 어댑터는 exp_03 학습 노트북 Output의 `checkpoint-470`에서 받았다. 설정(LoRA r=16, alpha 32, 비전 블록 제외)과 텐서 392개(28층 x 7모듈 x 2)가 맞고 NaN이 없으며, 로컬에 있던 exp_02 어댑터와 해시가 달라 exp_03임을 확인했다. 로컬 백업: `checkpoints/exp03_checkpoint-470/`(git 제외).
+- zip을 새 폴더에 풀어, 저장소 없이 `eval_zeroshot.py`(더미 백엔드) -> `make_submission.py`로 600행 CSV가 나오는지 확인했다(코드가 자체 완결적임). PEFT가 어댑터 설정을 읽는 것도 확인했다.
+- **미검증**: 풀어낸 zip으로 실제 베이스 모델을 내려받아 GPU에서 추론하는 것. Kaggle에서 같은 어댑터와 같은 명령으로 test 추론을 한 것(제출 CSV)이 이 경로의 검증이다.
 

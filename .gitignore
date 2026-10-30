@@ -28,3 +28,6 @@ experiments/**/predictions/*
 .ipynb_checkpoints/
 .DS_Store
 .vscode/
+
+# 제출용 모델자료 zip(어댑터 포함, 용량이 커서 커밋하지 않는다. scripts/build_model_zip.py로 만든다)
+submission/AltEye_모델자료.zip
