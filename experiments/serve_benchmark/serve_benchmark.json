@@ -1,0 +1,66 @@
+{
+  "server": {
+    "status": "ok",
+    "model": "qwen2.5-vl-7b+lora(checkpoints)",
+    "rules": [
+      "numbered_prefix"
+    ]
+  },
+  "failures": [],
+  "labels": {
+    "적절": 17,
+    "불충분형": 13
+  },
+  "sequential_client_sec": {
+    "n": 30,
+    "mean": 2.93,
+    "p50": 2.774,
+    "p95": 3.558,
+    "max": 7.69,
+    "min": 2.038
+  },
+  "sequential_client_sec_excluding_first": {
+    "n": 29,
+    "mean": 2.766,
+    "p50": 2.743,
+    "p95": 3.459,
+    "max": 3.558,
+    "min": 2.038
+  },
+  "sequential_server_reported_sec": {
+    "n": 30,
+    "mean": 2.763,
+    "p50": 2.579,
+    "p95": 3.344,
+    "max": 7.612,
+    "min": 1.954
+  },
+  "first_request_sec": 7.69,
+  "concurrent": {
+    "requests": 4,
+    "total_wall_sec": 10.173,
+    "per_request_sec": [
+      2.579,
+      7.726,
+      10.171,
+      5.01
+    ],
+    "status": [
+      200,
+      200,
+      200,
+      200
+    ]
+  },
+  "error_inputs": {
+    "empty_image": {
+      "status": 422,
+      "error": "image_empty"
+    },
+    "not_an_image": {
+      "status": 422,
+      "error": "image_unreadable"
+    }
+  },
+  "model_load_sec": 189.2
+}

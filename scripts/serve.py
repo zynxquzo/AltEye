@@ -64,7 +64,7 @@ def build_engine(args) -> JudgeEngine:
             max_image_side=512,
         )
 
-    tag = args.model_tag or f"qwen2.5-vl-7b+lora({Path(args.adapter_path).parent.name or Path(args.adapter_path).name})"
+    tag = args.model_tag or f"qwen2.5-vl-7b+lora({Path(args.adapter_path).resolve().name})"
     return JudgeEngine(factory, model_tag=tag, rules=args.rules)
 
 

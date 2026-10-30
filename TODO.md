@@ -21,7 +21,7 @@
 - [ ] 페이지 단위 교차검증으로 소수 클래스 평가 표본 늘리기 (val 520건은 macro F1의 대리 지표로 부족했다, 07 문서 11절)
 
 ### 마무리
-- [ ] **GPU에서 서버 실측**: `notebooks/05_serve_benchmark.ipynb`를 Kaggle에서 커밋 실행(약 15~25분)하고 `serve_benchmark.json`으로 docs/09 4절의 미측정 항목을 채운다. 노트북·측정 스크립트는 준비·로컬 검증 완료. 스크린샷은 GPU가 있는 환경에서 따로 찍어야 한다
+- [x] GPU에서 서버 실측 완료(2026-10-30, Kaggle T4): docs/09 13절. 남은 것은 실모델 화면 스크린샷(GPU가 있는 환경에서 `serve.py --backend hf`를 띄워 찍는다)
 - [ ] `D:\data.zip` 보관 여부 결정(저장소 밖에 있음), 어댑터 백업(`checkpoints/exp03_checkpoint-470/`) 별도 보관
 
 ## 하지 않기로 한 것 / 하지 않은 것
