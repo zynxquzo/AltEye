@@ -199,3 +199,5 @@ python scripts/serve.py --backend hf --adapter-path path/to/checkpoint-470
 재제출한 `submission_exp03_imp08.csv`(exp_03 + 번호 접두 규칙)가 현재 최고 점수다: 이진 0.7775 / macro 0.4494 / 종합 0.6134(11팀 중 9위). 모델 가중치는 같고 후처리만 다르다.
 
 **제출 자료 상태**: 문서자료 zip과 모델자료 zip은 imp_08 이전에 만든 것이라 설명 문서에 리더보드 결과와 이 후처리 규칙이 들어 있지 않다. 모델자료 zip의 매뉴얼에도 `numbered_prefix` 후처리는 없다(규칙 코드는 `postprocess.py`에 있으나 서버와 추론 스크립트의 기본 설정에서는 켜지 않는다). 마감 전에 갱신본을 다시 제출할 수 있다면 두 문서를 갱신해야 한다.
+
+**제출 완료(2026-10-30)**: 최종 CSV(`submission_exp03_imp08.csv`), 갱신된 문서자료 zip, 모델자료 zip을 모두 제출했다. 이후 변경은 선택 사항(추가 개선, GPU 실측)이다.
