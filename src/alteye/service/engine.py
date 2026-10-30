@@ -132,8 +132,13 @@ class JudgeEngine:
 
         if result.rationale.startswith(("[파싱 실패", "[JSON 파싱 실패")):
             warnings.append("parse_fallback")
-        label = apply_rules(record.alt_text, result.label, self.rules, in_link=record.in_link, link_dest=record.link_dest)
-        applied = list(self.rules) if label != result.label else []
+        # 규칙을 하나씩 적용해 실제로 라벨을 바꾼 규칙만 응답에 알린다
+        label, applied = result.label, []
+        for rule in self.rules:
+            changed = apply_rules(record.alt_text, label, [rule], in_link=record.in_link, link_dest=record.link_dest)
+            if changed != label:
+                applied.append(rule)
+                label = changed
         return JudgeOutput(
             label=label,
             binary=BINARY_LABEL_MAP[label],

@@ -201,3 +201,16 @@ python scripts/serve.py --backend hf --adapter-path path/to/checkpoint-470
 **제출 자료 상태**: 문서자료 zip과 모델자료 zip은 imp_08 이전에 만든 것이라 설명 문서에 리더보드 결과와 이 후처리 규칙이 들어 있지 않다. 모델자료 zip의 매뉴얼에도 `numbered_prefix` 후처리는 없다(규칙 코드는 `postprocess.py`에 있으나 서버와 추론 스크립트의 기본 설정에서는 켜지 않는다). 마감 전에 갱신본을 다시 제출할 수 있다면 두 문서를 갱신해야 한다.
 
 **제출 완료(2026-10-30)**: 최종 CSV(`submission_exp03_imp08.csv`), 갱신된 문서자료 zip, 모델자료 zip을 모두 제출했다. 이후 변경은 선택 사항(추가 개선, GPU 실측)이다.
+
+## 13. 마무리 작업 (2026-10-30)
+
+### 서버 후처리 옵션 (B2)
+`serve.py --rules numbered_prefix`로 imp_08 후처리를 서버에서도 켤 수 있다. 응답의 `rules_applied`가 **실제로 라벨을 바꾼 규칙만** 알리도록 고쳤다(이전에는 라벨이 바뀌면 켜 둔 규칙을 전부 나열했다). 테스트 1건 추가(서비스 테스트 16건 통과): `filename_ext`와 `numbered_prefix`를 같이 켜고 `5페이지_오디오릴테이프 사진`을 넣으면 `numbered_prefix`만 보고되고, 편집 접미사가 있는 파일명형은 유지된다.
+
+### GPU 실측 준비 (B1)
+`notebooks/05_serve_benchmark.ipynb`(생성: `scripts/make_serve_notebook.py`)가 Kaggle T4에서 실제 모델로 서버를 띄운다. 측정 클라이언트는 `scripts/serve_benchmark.py`이고, **더미 서버로 로컬에서 검증했다**(순차 8건, 동시 3건, 오류 입력 2종 모두 정상 동작, 평가 데이터의 실제 이미지(.do 확장자, SVG 포함)가 서비스 경로를 통과함). 측정 항목: 모델 로드 시간, 첫 요청(워밍업), 순차 30건의 왕복·서버 보고 지연(p50, p95), 동시 4건의 전체 소요, 오류 입력 응답.
+**아직 실행하지 않았다.** 실행 결과(`serve_benchmark.json`)가 나오면 4절 "미측정"을 채운다. 실모델 화면 스크린샷은 Kaggle에서 브라우저를 열 수 없어 이 노트북으로는 얻지 못한다. GPU가 있는 환경에서 `serve.py --backend hf`를 직접 띄워 찍어야 한다.
+
+### 저장소 정리 (B3)
+README에 결과 요약을 추가하고 디렉토리 구조와 실행 흐름을 실제 구조(service, training, experiments, submission 등)로 갱신했다. 처음 계획했던 GGUF + Ollama 경로는 수행하지 않았음을 명시했다. `TODO.md`는 완료 항목 요약, 남은 선택 작업, 하지 않은 것으로 다시 정리했다.
+

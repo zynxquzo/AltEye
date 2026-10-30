@@ -156,3 +156,17 @@ def test_demo_page_is_served(tmp_path):
 def test_unknown_rule_name_is_rejected_at_startup():
     with pytest.raises(ValueError):
         JudgeEngine(lambda d: StubJudge(), model_tag="s", rules=["nope"])
+
+
+def test_numbered_prefix_rule_via_service_reports_only_rules_that_fired(tmp_path):
+    stub = StubJudge(label=AltLabel.FILENAME)
+
+    def factory(images_dir):
+        stub._dir = images_dir
+        return stub
+
+    client = TestClient(create_app(JudgeEngine(factory, model_tag="s", rules=["filename_ext", "numbered_prefix"])))
+    r = post(client, alt_text="5페이지_오디오릴테이프 사진", context_text="x").json()
+    assert r["label"] == "적절" and r["rules_applied"] == ["numbered_prefix"]      # filename_ext는 발동하지 않았다
+    r = post(client, alt_text="2-2 사발통문_복제본_수정", context_text="x").json()
+    assert r["label"] == "파일명형" and r["rules_applied"] == []                    # 편집 접미사가 있으면 유지

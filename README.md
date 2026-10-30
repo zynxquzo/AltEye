@@ -15,6 +15,17 @@ alt 텍스트가 적절한지 판정하고, 부적절할 경우 유형(무의미
 alt가 달라진다. 즉 이미지 캡셔닝이 아니라 **(이미지, alt, 문맥) 3자 정합성
 판정** 문제다.
 
+### 결과 요약 (2026-10-30)
+
+| 항목 | 내용 |
+|---|---|
+| 최종 모델 | Qwen2.5-VL-7B-Instruct 4bit + LoRA(QLoRA, 클래스 가중 손실, exp_03) + 후처리 규칙 1개(imp_08) |
+| 대회 리더보드 | 이진 F1 0.7775 / macro F1 0.4494 / 종합 0.6134, 11팀 중 9위 (후처리 전 0.5691) |
+| 내부 검증(520건) | 이진 0.765 / macro 0.618 (제로샷 0.481 / 0.091) |
+| 핵심 발견 | 제로샷은 상수 예측기 수준, 파인튜닝으로 이진 F1 +0.27. 다만 검증의 macro F1이 평가 데이터에서 크게 낮아졌고(0.618 -> 0.367), 원인 하나가 학습에 없던 한 페이지 템플릿의 군집 오류였다 |
+| 한계 | 장식오용형·중복형을 거의 못 잡음, 단일 seed, val이 소수 클래스를 대표하지 못함. 상세는 [docs/07_error_analysis.md](docs/07_error_analysis.md) |
+| 서비스 | FastAPI `/v1/judge` + 데모 페이지, 건당 약 2.5~2.7초(T4). 서버를 실제 모델로 띄운 실측은 미완 |
+
 ### 채택 접근: 2단계 파이프라인
 
 1. **역할 분류 (1단계)** — `in_link` / `link_dest` / `heading_path` /
@@ -32,30 +43,28 @@ alt가 달라진다. 즉 이미지 캡셔닝이 아니라 **(이미지, alt, 문
 
 ```
 alteye/
-├── data/
-│   ├── raw/            # 대회 측 원본 데이터 (git 미추적, 도착 시 배치)
-│   ├── sample/          # 샘플 299쌍
-│   └── processed/       # 전처리/분할 산출물
+├── data/                # 대회 원본·전처리 산출물 (git 미추적)
 ├── src/alteye/
-│   ├── data/            # KoAltQ 스키마 + 로더 (schema.py, loader.py)
-│   ├── labels/          # 7범주 라벨 enum, 이진 접기 맵, 역할 enum
-│   ├── preprocessing/   # 3단계: 이미지 정규화/래스터화, 텍스트 정규화, train/val 분할
-│   ├── role_classifier/ # 1단계: 이미지 역할 분류 (base + heuristic 베이스라인)
-│   ├── consistency/     # 2단계: (이미지, alt, 문맥) 정합성 판정 인터페이스
-│   ├── models/          # 판정기 백엔드 (dummy, Ollama VLM 자리 표시)
-│   ├── metrics/         # 이진 F1 / 7범주 macro-F1 계산
-│   └── pipeline.py       # 1단계 -> 2단계 오케스트레이션
-├── scripts/
-│   ├── eval_zeroshot.py            # 제로샷 베이스라인 평가 (백엔드 교체 가능)
-│   ├── preprocess_data.py          # 3단계 전처리 오케스트레이션
-│   ├── ablation_role_classifier.py # HeuristicRoleClassifier 규칙 ablation
-│   └── validate_incoming_data.py   # 원본/전처리 데이터 검증
-├── configs/              # model.yaml, qlora.yaml (자리 표시, 값 미확정)
-├── notebooks/            # Colab/Kaggle 학습 노트북 (데이터 도착 후 작성)
-├── tests/                # 더미 데이터 기반 단위 테스트
+│   ├── data/            # KoAltQ 스키마 + 로더
+│   ├── labels/          # 7범주 라벨, 이진 접기 맵, 역할 enum
+│   ├── preprocessing/   # 이미지 정규화/래스터화, 텍스트 정규화, 페이지 단위 분할
+│   ├── role_classifier/ # 1단계: 이미지 역할 분류 (규칙 기반)
+│   ├── consistency/     # 2단계: 프롬프트, 응답 파싱, 규칙 후처리(postprocess.py)
+│   ├── models/          # 판정기 백엔드 (hf = 파인튜닝 모델, ollama, dummy)
+│   ├── training/        # QLoRA 학습 루프, LoRA 설정, 클래스 가중치
+│   ├── service/         # FastAPI 서버(app.py), 판정 엔진(engine.py), 데모 페이지
+│   ├── metrics/         # 이진 F1 / macro F1 / 종합 점수
+│   └── pipeline.py
+├── scripts/             # 전처리, 학습(train_qlora), 추론(eval_zeroshot), 채점(score_predictions),
+│                        # 제출 CSV(make_submission), 서버(serve), 분석·리포트 스크립트
+├── configs/             # 모델, 학습(qlora*.yaml), 프롬프트, 고정 val 분할
+├── notebooks/           # Kaggle 실행 노트북 (01~04), 커밋 실행용 생성 스크립트는 scripts/
+├── experiments/         # 실험 ID별 설정(사전 등록 기준)·결과, 예측 파일, 제출 CSV
+├── docs/                # 1~9단계 문서, report/(제출용 설명 문서·모델 매뉴얼)
+├── submission/          # 대회 제출용 zip (문서자료, 모델자료)
+├── tests/
 ├── requirements.txt
-├── pyproject.toml
-└── TODO.md               # 데이터 도착 후 할 일 + 주차별 로드맵
+└── pyproject.toml
 ```
 
 ## 로컬 실행 가이드
@@ -76,16 +85,18 @@ python scripts/eval_zeroshot.py --backend dummy --n-dummy 20
 pytest
 ```
 
-### 3. 실제 학습 → 로컬 추론 흐름 (데이터 도착 후)
+### 3. 학습 → 추론 → 서비스 (실제로 한 흐름)
 
-1. **Colab/Kaggle (무료 T4 GPU)**: `notebooks/`에서 QLoRA로 파인튜닝
-   (peft + bitsandbytes + trl). 별도 유료 GPU 서버는 사용하지 않는다.
-2. **GGUF 변환**: 파인튜닝된 어댑터를 병합 후 GGUF로 양자화.
-3. **Ollama 등록**: `ollama create alteye-<model> -f Modelfile`로 로컬에
-   등록해 GPU 없이도 로컬 노트북에서 재현 가능하게 한다.
-4. **평가**: `python scripts/eval_zeroshot.py --backend ollama --model
-   alteye-<model> --metadata data/raw/metadata.jsonl --labels
-   data/raw/labels.csv`
+1. **학습(Kaggle 무료 T4)**: `notebooks/03_class_weight_commit_run.ipynb`를 Save & Run All(커밋 실행)로 실행.
+   약 4~5시간, 결과 어댑터는 노트북 Output의 `checkpoints/checkpoint-470`.
+2. **평가 데이터 추론과 제출 CSV**: `notebooks/04_test_inference.ipynb`. 후처리는
+   `scripts/apply_rules_to_predictions.py --rules numbered_prefix`, CSV 검증·생성은 `scripts/make_submission.py`.
+3. **서비스**: `pip install fastapi uvicorn python-multipart`, 이어서
+   `python scripts/serve.py --backend hf --adapter-path <어댑터 폴더>`(CUDA GPU 필요).
+   모델 없이 배선만 보려면 `--backend dummy`. 자세한 내용은 [docs/09_deployment.md](docs/09_deployment.md).
+
+> 처음 계획했던 GGUF 변환 + Ollama 로컬(GPU 없는) 추론은 수행하지 않았다. 4bit QLoRA 어댑터를 그대로 쓰는 경로로 대체했고,
+> 로컬 CPU에서는 7B 모델 추론이 건당 수 분이라 현실적이지 않았다(05 문서).
 
 ## 데이터 (KoAltQ)
 
@@ -132,6 +143,6 @@ pytest
 | 6. 성능 비교 | 진행중 | [docs/06_results_comparison.md](docs/06_results_comparison.md) — Qwen·VARCO 제로샷 + exp_01 문맥 ablation 결과·오분류 패턴 기록, exp_02(binary 0.752 / macro 0.556), exp_03(0.765 / 0.618) 결과 반영 |
 | 7. 오류 분석 | 진행중 | [docs/07_error_analysis.md](docs/07_error_analysis.md) — exp_00 기준 8개 오류 유형 × 3사례, 정량 패턴(빈 alt 79% 적절/21% 불충분형 등), 8단계 가설 H1~H6. exp_01 결과로 보강 예정 |
 | 8. 개선 | 진행중 | [docs/08_improvements.md](docs/08_improvements.md) — imp_02(빈 alt 라벨 보정)·imp_03(파일명 규칙) 오프라인 결과 나옴(둘 다 val 한정 효과, 근거·한계 명시), imp_01(빈 alt 설명 프롬프트)은 실행 결과 실패(빈 alt 147건에서 적절 예측 0→2건)로 채택 안 함. imp_04(시스템 프롬프트를 가이드라인 v1.1로 갱신)는 실행 결과 부분 채택(사전 기준 4개 중 2개: macro 0.091→0.106, 단 빈 alt 적절 6/103·무관형 16건 미해결). imp_05(중복형 구조 규칙)는 exp_02 예측에 적용했으나 val에서 0건 발동해 기각(규칙 근거가 2개 페이지 클러스터), exp_03(클래스 가중 손실)은 실행 완료·채택(macro F1 0.556→0.618, 중복형 F1 0→0.571, 대가로 무의미형 F1 0.933→0.483) |
-| 9. 최종 서비스화 | 진행중 | [docs/09_deployment.md](docs/09_deployment.md) — FastAPI `POST /v1/judge` + 데모 페이지(`scripts/serve.py`), 실패 처리 표, 테스트 15건 통과(2026-10-29). 지연시간은 T4 평가 실측 평균 약 2.5초/건. 리더보드 제출용 `notebooks/04_test_inference.ipynb`와 `scripts/make_submission.py` 준비 완료. test 600건 추론 완료(2026-10-30, `experiments/test_submission/submission_exp03.csv`). 제출 CSV 채점 완료. **리더보드(2026-10-30): 이진 0.7716 / macro 0.3667 / 종합 0.5691, 11팀 중 9위**(대회 베이스라인 종합 0.627 미달, macro가 val 0.618에서 하락). imp_07 사이트별 분해 완료(test 파일명형 예측 29건이 한 페이지, 20건이 가이드라인 위반 추정). imp_08(번호 접두 파일명형 규칙) 채택: 리더보드 종합 0.5691→0.6134(이진 0.7775 / macro 0.4494), 9위 유지. **제출 완료(2026-10-30): CSV(imp_08), 문서자료 zip, 모델자료 zip.** imp_09(가이드라인 규칙 추가 탐색)는 채택 규칙 없음으로 종료. **미완**: GPU에서 실제 모델 서버 경유 실측, 실모델 스크린샷 |
+| 9. 최종 서비스화 | 진행중 | [docs/09_deployment.md](docs/09_deployment.md) — FastAPI `POST /v1/judge` + 데모 페이지(`scripts/serve.py`), 실패 처리 표, 테스트 15건 통과(2026-10-29). 지연시간은 T4 평가 실측 평균 약 2.5초/건. 리더보드 제출용 `notebooks/04_test_inference.ipynb`와 `scripts/make_submission.py` 준비 완료. test 600건 추론 완료(2026-10-30, `experiments/test_submission/submission_exp03.csv`). 제출 CSV 채점 완료. **리더보드(2026-10-30): 이진 0.7716 / macro 0.3667 / 종합 0.5691, 11팀 중 9위**(대회 베이스라인 종합 0.627 미달, macro가 val 0.618에서 하락). imp_07 사이트별 분해 완료(test 파일명형 예측 29건이 한 페이지, 20건이 가이드라인 위반 추정). imp_08(번호 접두 파일명형 규칙) 채택: 리더보드 종합 0.5691→0.6134(이진 0.7775 / macro 0.4494), 9위 유지. **제출 완료(2026-10-30): CSV(imp_08), 문서자료 zip, 모델자료 zip.** imp_09(가이드라인 규칙 추가 탐색)는 채택 규칙 없음으로 종료. 서버 후처리 옵션·README·TODO 정리, GPU 실측 노트북(05) 준비 완료(실행 전). **미완**: GPU에서 실제 모델 서버 경유 실측, 실모델 스크린샷 |
 
 데이터 도착 후 할 일과 주차별 로드맵은 [TODO.md](TODO.md) 참고.
