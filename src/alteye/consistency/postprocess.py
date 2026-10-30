@@ -28,7 +28,12 @@ EMPTY_ALT_FALLBACK = AltLabel.APPROPRIATE
 _ALT_SUFFIX_RE = re.compile(r"\s*(이미지|사진|아이콘|배너|썸네일|image|icon)\s*$", re.IGNORECASE)
 _WS_RE = re.compile(r"\s+")
 
-RULE_NAMES = ("empty_alt", "filename_ext", "dup_link_text")
+# imp_08: 가이드라인 v1.1 "번호 접두만 붙고 주 내용이 설명이면 파일명형이 아니다"(예: "5페이지_오디오릴테이프 사진").
+_NUMBERED_PAGE_PREFIX_RE = re.compile(r"^[\s/]*\d+\s*페이지_")
+# 가이드라인이 파일 관리 흔적으로 든 편집 접미사. 이게 있으면 번호 접두가 있어도 파일명형이다.
+_FILE_EDIT_MARK_RE = re.compile(r"_수정|_원본|_복제본|복제_|_v\d|_최종", re.IGNORECASE)
+
+RULE_NAMES = ("empty_alt", "filename_ext", "dup_link_text", "numbered_prefix")
 
 
 def constrain_empty_alt(alt_text: str, label: AltLabel) -> AltLabel:
@@ -65,6 +70,18 @@ def duplicate_link_text_rule(alt_text: str, label: AltLabel, in_link: bool, link
     return label
 
 
+def numbered_prefix_rule(alt_text: str, label: AltLabel) -> AltLabel:
+    """imp_08: 파일명형 예측인데 alt가 "N페이지_설명"이고 편집 접미사가 없으면 적절로 되돌린다.
+
+    기준과 한계는 experiments/imp_08_numbered_prefix_rule/config.yaml. 대체 라벨(적절)은 가이드라인 예시 기반의 가정이다.
+    """
+    if label != AltLabel.FILENAME:
+        return label
+    if _NUMBERED_PAGE_PREFIX_RE.match(alt_text) and not _FILE_EDIT_MARK_RE.search(alt_text):
+        return AltLabel.APPROPRIATE
+    return label
+
+
 def apply_rules(
     alt_text: str, label: AltLabel, rules: Iterable[str], *, in_link: bool = False, link_dest: str | None = None
 ) -> AltLabel:
@@ -75,6 +92,8 @@ def apply_rules(
             label = constrain_empty_alt(alt_text, label)
         elif name == "filename_ext":
             label = filename_extension_rule(alt_text, label)
+        elif name == "numbered_prefix":
+            label = numbered_prefix_rule(alt_text, label)
         else:
             label = duplicate_link_text_rule(alt_text, label, in_link, link_dest)
     return label

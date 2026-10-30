@@ -71,3 +71,29 @@ def test_dup_link_text_does_not_fire_otherwise():
 def test_apply_rules_passes_link_context_to_dup_rule():
     assert apply_rules("교통과", AltLabel.INSUFFICIENT, ["dup_link_text"], in_link=True, link_dest="교통과 교통과") == AltLabel.DUPLICATE
     assert apply_rules("교통과", AltLabel.INSUFFICIENT, ["dup_link_text"]) == AltLabel.INSUFFICIENT
+
+
+def test_numbered_prefix_rule_cancels_filename_for_numbered_description():
+    from alteye.consistency.postprocess import numbered_prefix_rule
+
+    f = numbered_prefix_rule
+    assert f("5페이지_오디오릴테이프 사진", AltLabel.FILENAME) == AltLabel.APPROPRIATE   # 가이드라인 v1.1 예시
+    assert f("13페이지_디지털화 결과 사진", AltLabel.FILENAME) == AltLabel.APPROPRIATE
+    assert f("/1페이지_디지털화 결과(색보정 전후) 사진", AltLabel.FILENAME) == AltLabel.APPROPRIATE
+    assert f("  7 페이지_프레임별 스캔 사진", AltLabel.FILENAME) == AltLabel.APPROPRIATE
+
+
+def test_numbered_prefix_rule_leaves_real_filenames_and_other_labels():
+    from alteye.consistency.postprocess import numbered_prefix_rule
+
+    f = numbered_prefix_rule
+    assert f("2-2 사발통문_복제본_수정", AltLabel.FILENAME) == AltLabel.FILENAME            # 가이드라인 파일명형 예시
+    assert f("5페이지_원본_수정", AltLabel.FILENAME) == AltLabel.FILENAME                  # 편집 접미사가 있으면 유지
+    assert f("5페이지_오디오릴테이프 사진", AltLabel.INSUFFICIENT) == AltLabel.INSUFFICIENT  # 파일명형 예측만 건드림
+    assert f("img_001.jpg", AltLabel.FILENAME) == AltLabel.FILENAME
+    assert f("페이지_소개", AltLabel.FILENAME) == AltLabel.FILENAME                         # 숫자 없음
+    assert f("", AltLabel.FILENAME) == AltLabel.FILENAME
+
+
+def test_apply_rules_accepts_numbered_prefix():
+    assert apply_rules("5페이지_오디오릴테이프 사진", AltLabel.FILENAME, ["numbered_prefix"]) == AltLabel.APPROPRIATE
