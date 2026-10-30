@@ -782,3 +782,9 @@ VARCO-VISION-2.0-1.7B는 파라미터가 1/4 수준이라 대략 그 절반 이�
 **설정**: exp_03 예측 위에 후처리 규칙 `numbered_prefix`(파일명형 예측 + `^\d+페이지_` + 편집 접미사 없음 -> 적절). 사전 기준 3개를 적용 전에 고정.
 **결과**: val 발동 0건(점수 불변). test 21건 변경. 리더보드는 결과 대기. 상세는 `experiments/imp_08_numbered_prefix_rule/`.
 **한계**: test 예측을 본 뒤 만든 규칙(가이드라인 근거), 대체 라벨이 적절인 것은 가정, 21건이 한 페이지.
+
+## 2-25. imp_09 가이드라인 근거 규칙 추가 탐색 (규칙 없음, 2026-10-30)
+
+**ID / 가설**: imp_09_guideline_rule_scan. imp_08처럼 가이드라인 명시 규칙을 모델이 어기는 사례가 더 있는가.
+**설정**: 라벨 데이터(학습+val 2,400건)와 exp_03+imp_08 test 예측을 `scripts/guideline_rule_scan.py`로 점검. 채택 기준(가이드라인 명시, 고유 page 3개 이상, val 부작용 없음)은 `experiments/imp_09_guideline_rule_scan/config.yaml`.
+**결과**: 채택 규칙 없음. 기계적 규칙은 모델이 이미 지키거나 해당 사례가 없고, 그룹 다수결은 val 망침 6/고침 0, 역할 표시 alt는 근거 page 1개. 제출 파일 불변. 상세는 08 문서 12절.
