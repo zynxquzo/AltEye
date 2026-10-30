@@ -98,13 +98,16 @@ def convert(md_text: str) -> Document:
                     rows.append(cells)
                 i += 1
             add_table(doc, rows)
-        elif line.startswith("- "):
-            while i < len(lines) and lines[i].startswith("- "):
-                add_inline(doc.add_paragraph(style="List Bullet"), lines[i][2:])
+        elif line.lstrip().startswith("- "):
+            # 들여쓴 줄(2칸 이상)은 하위 목록으로 만든다
+            while i < len(lines) and lines[i].lstrip().startswith("- "):
+                raw = lines[i].rstrip()
+                nested = len(raw) - len(raw.lstrip()) >= 2
+                add_inline(doc.add_paragraph(style="List Bullet 2" if nested else "List Bullet"), raw.lstrip()[2:])
                 i += 1
         else:
             para = []
-            while i < len(lines) and lines[i].strip() and not lines[i].startswith(("#", "|", "- ")):
+            while i < len(lines) and lines[i].strip() and not lines[i].startswith(("#", "|")) and not lines[i].lstrip().startswith("- "):
                 para.append(lines[i].strip())
                 i += 1
             add_inline(doc.add_paragraph(), " ".join(para))
