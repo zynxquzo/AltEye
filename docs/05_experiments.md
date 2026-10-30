@@ -788,3 +788,12 @@ VARCO-VISION-2.0-1.7B는 파라미터가 1/4 수준이라 대략 그 절반 이�
 **ID / 가설**: imp_09_guideline_rule_scan. imp_08처럼 가이드라인 명시 규칙을 모델이 어기는 사례가 더 있는가.
 **설정**: 라벨 데이터(학습+val 2,400건)와 exp_03+imp_08 test 예측을 `scripts/guideline_rule_scan.py`로 점검. 채택 기준(가이드라인 명시, 고유 page 3개 이상, val 부작용 없음)은 `experiments/imp_09_guideline_rule_scan/config.yaml`.
 **결과**: 채택 규칙 없음. 기계적 규칙은 모델이 이미 지키거나 해당 사례가 없고, 그룹 다수결은 val 망침 6/고침 0, 역할 표시 alt는 근거 page 1개. 제출 파일 불변. 상세는 08 문서 12절.
+
+## 2-26. exp_04 train+val 전체로 재학습 (Kaggle 실행 대기, 2026-10-30)
+
+**ID / 가설**: exp_04_full_data. 평가 데이터 macro F1 하락의 원인 중 하나가 학습 데이터의 페이지 다양성 부족(07 문서 11~12절)이라면, 고정 val 520건(소수 클래스 건수와 새 페이지 포함)을 학습에 합쳐 라벨이 있는 2,400건 전체로 학습했을 때 평가 데이터 점수가 오른다.
+**설정**: exp_03과 같은 설정에서 `data.train_splits`만 `[train, val]`(`configs/qlora_exp04.yaml`). 스텝 470 -> 600, 클래스 가중치는 2,400건 분포로 재계산. val이 학습에 들어가므로 이 모델은 val로 평가할 수 없다.
+**사전 등록**(`experiments/exp_04_full_data/config.yaml`): sanity gate 4개(마지막 25스텝 loss, test 예측 분포, 현재 최고 제출과 일치율, 예측 실패/CSV 검증)와 채택 기준(리더보드 종합 > 0.6134, 아니면 exp_03 + imp_08 유지).
+**비용**: Kaggle T4 약 5.5시간.
+**한계**: val 검증 불가, 단일 seed, 데이터 증가 효과와 학습 무작위성을 구분할 수 없다.
+**결과**: 아직 없다. 실행 후 이 절과 06 문서, 08 문서에 기록한다.

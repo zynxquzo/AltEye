@@ -6,8 +6,11 @@
     # 2) 학습: 한 번에 N스텝씩 돌리고 끝낸다. 같은 커맨드를 다시 실행하면 최근 체크포인트에서 이어 간다
     python scripts/train_qlora.py --max-steps-this-run 60 ...
 
-학습에는 train split(고정 val 520건을 뺀 1,880건)만 쓴다. val은 학습·체크포인트 선택·하이퍼파라미터 선택에 쓰지 않고,
+기본은 train split(고정 val 520건을 뺀 1,880건)만 학습에 쓴다. val은 학습·체크포인트 선택·하이퍼파라미터 선택에 쓰지 않고,
 학습이 끝난 뒤 `eval_zeroshot.py --adapter-path`로 한 번만 채점한다(val 누수 방지).
+
+exp_04처럼 설정의 `data.train_splits`에 val을 넣으면 라벨이 있는 2,400건 전체로 학습한다. 이 경우 val은 더 이상 평가에 쓸 수 없고
+(학습에 포함됨), 하이퍼파라미터는 val로 검증을 마친 exp_03 설정을 그대로 쓴다.
 """
 
 from __future__ import annotations
@@ -35,13 +38,13 @@ from alteye.training.lora import make_lora_config  # noqa: E402
 from alteye.training.weights import class_weights, sample_weights  # noqa: E402
 
 
-def load_train_records(processed_path: str, raw_path: str):
+def load_train_records(processed_path: str, raw_path: str, splits=("train",)):
     split_by_id = {}
     with open(processed_path, encoding="utf-8-sig") as f:
         for line in f:
             row = json.loads(line)
             split_by_id[row["record_id"]] = row["split"]
-    records = [r for r in load_records(raw_path) if split_by_id.get(r.record_id) == "train"]
+    records = [r for r in load_records(raw_path) if split_by_id.get(r.record_id) in set(splits)]
     if any(r.label is None for r in records):
         sys.exit("라벨 없는 train 레코드가 있음 — 데이터 확인")
     return records
@@ -172,14 +175,16 @@ def main() -> None:
     )
     assert t["per_device_train_batch_size"] == 1, "배치 크기는 1만 지원한다(T4 메모리)"
 
-    records = load_train_records(args.processed_records, args.raw_records)
+    train_splits = tuple(d.get("train_splits", ["train"]))
+    records = load_train_records(args.processed_records, args.raw_records, train_splits)
+    print(f"[데이터] 학습에 쓰는 split: {list(train_splits)} -> {len(records)}건")
     roles = HeuristicRoleClassifier().predict_batch(records)
     processor = AutoProcessor.from_pretrained(base_model)
     dataset = SFTDataset(
         records, roles, processor, load_system_instructions(version=d["system_prompt_version"]),
         images_dir=args.images_dir, raw_images_dir=args.raw_images_dir, max_image_side=d["max_image_side"],
     )
-    settings = {"system_prompt_version": d["system_prompt_version"], "max_image_side": d["max_image_side"], "max_seq_len": d["max_seq_len"], "n_records": len(records)}
+    settings = {"system_prompt_version": d["system_prompt_version"], "max_image_side": d["max_image_side"], "max_seq_len": d["max_seq_len"], "n_records": len(records), "train_splits": list(train_splits)}
     dataset = filter_by_length(dataset, d["max_seq_len"], out_dir / "train_manifest.json", settings)
     print(f"[데이터] 학습 {len(dataset)}건, epoch {tcfg.epochs}, grad_accum {tcfg.grad_accum} -> 총 {steps_per_epoch(len(dataset), tcfg.grad_accum) * tcfg.epochs}스텝")
 
