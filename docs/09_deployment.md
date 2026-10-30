@@ -162,3 +162,12 @@ python scripts/serve.py --backend hf --adapter-path path/to/checkpoint-470
 
 ### 참고: 대회 측 베이스라인
 참가자용 README는 제로샷 VLM 베이스라인이 이 test 600건에서 macro-F1 0.513, 이진 F1 0.687이라고 알린다. 우리 제로샷(Qwen2.5-VL-7B)은 val에서 0.091 / 0.48이었다. 두 베이스라인은 모델, 프롬프트, 평가 데이터가 달라 직접 비교할 수 없다.
+
+### test 추론 결과 (exp_03 어댑터, 2026-10-30)
+- Kaggle 커밋 실행으로 test 600건을 추론했다. 어댑터는 exp_03의 `checkpoint-470`(첫 실행은 `checkpoint-450`도 함께 잡혀 탐색 셀이 중단돼 수정했다, 커밋 `b6aae0a`).
+- 예측 600건이 전부 생성됐고(실패 0), `make_submission.py` 검증을 통과했다. 로컬에서 같은 예측으로 CSV를 다시 만들어 Kaggle 산출물과 바이트 단위로 같음을 확인했다.
+- 파일: `experiments/test_submission/submission_exp03.csv`(제출본), `experiments/predictions/predictions_test_exp03.jsonl`(원 예측, git 제외).
+- 추론 지연(평가 스크립트 기준): 평균 2.69초, 중앙값 2.6초, 최대 7.3초. val(평균 2.54초)과 비슷하다.
+- 예측 분포: 적절 401, 불충분형 154, 파일명형 29, 무의미형 10, 장식오용형 3, 무관형 2, 중복형 1. val 정답 분포(적절 67%, 불충분형 24%)와 비슷한 모양이다. 중복형 1건, 장식오용형 3건은 매우 적어, val에서 확인한 대로 이 두 라벨은 test에서도 거의 못 잡을 가능성이 크다.
+- test 점수는 정답이 없어 알 수 없다. 리더보드 채점 결과를 받으면 이 문서와 06 문서에 기록한다.
+
