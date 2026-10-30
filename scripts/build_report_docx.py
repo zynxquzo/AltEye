@@ -42,7 +42,7 @@ def add_inline(paragraph, text, size=10.5):
         if not part:
             continue
         if part.startswith("**") and part.endswith("**"):
-            set_font(paragraph.add_run(part[2:-2]), size, bold=True)
+            set_font(paragraph.add_run(part[2:-2].replace("`", "")), size, bold=True)  # 굵게 안의 코드 표시는 기호만 뗀다
         elif part.startswith("`") and part.endswith("`"):
             set_font(paragraph.add_run(part[1:-1]), size - 0.5, mono=True)
         else:
