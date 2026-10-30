@@ -171,3 +171,15 @@ python scripts/serve.py --backend hf --adapter-path path/to/checkpoint-470
 - 예측 분포: 적절 401, 불충분형 154, 파일명형 29, 무의미형 10, 장식오용형 3, 무관형 2, 중복형 1. val 정답 분포(적절 67%, 불충분형 24%)와 비슷한 모양이다. 중복형 1건, 장식오용형 3건은 매우 적어, val에서 확인한 대로 이 두 라벨은 test에서도 거의 못 잡을 가능성이 크다.
 - test 점수는 정답이 없어 알 수 없다. 리더보드 채점 결과를 받으면 이 문서와 06 문서에 기록한다.
 
+## 10. 제출 자료 (2026-10-30)
+
+리더보드 결과제출 페이지는 CSV, 문서자료 zip, 모델자료 zip을 받는다.
+
+| 자료 | 파일 | 상태 |
+|---|---|---|
+| 제출 CSV | `experiments/test_submission/submission_exp03.csv` | 준비 완료 |
+| 문서자료 zip | `submission/AltEye_문서자료.zip` (설명 문서 docx + 원본 md) | 준비 완료. 원문은 `docs/report/AltEye_설명문서.md`, 변환은 `scripts/build_report_docx.py` |
+| 모델자료 zip | (어댑터 + 실행 매뉴얼) | **미완**: 어댑터(`adapter_model.safetensors`, `adapter_config.json`)를 Kaggle에서 받아야 한다 |
+
+설명 문서 구성: 개요, 활용 데이터, 모델 개발 방법, 실험 및 평가(한계 포함), 서비스화, 기대효과, 재현 방법. 문서의 수치는 모두 이 저장소의 05~09 문서에서 가져왔고, 평가 데이터 점수는 아직 모르므로 쓰지 않았다.
+

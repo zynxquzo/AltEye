@@ -124,7 +124,7 @@ pytest
 
 | 단계 | 상태 | 비고 |
 |---|---|---|
-| 1. 문제 정의 | 완료 | 위 "개요" 참고 |
+| 1. 문제 정의 | 완료 | [docs/01_problem_definition.md](docs/01_problem_definition.md) — 문제·난점·기존 방법의 한계·성공 기준·변경 이력(2026-10-30 소급 작성) |
 | 2. 데이터 분석(EDA) | 진행중 | [docs/02_eda.md](docs/02_eda.md) 1차 완료 |
 | 3. 전처리 | 완료(데이터 업데이트 2회 대응 v1.0→v1.1: val 분할 고정, 2026-10-27) | [docs/03_preprocessing.md](docs/03_preprocessing.md) — 이미지 정규화(SVG/AVIF/손상 PNG), 텍스트 패턴 피처, page 단위 train/val 분할 |
 | 4. 모델 선정 이유 | 완료 | [docs/04_model_selection.md](docs/04_model_selection.md) — Qwen2.5-VL-7B-Instruct 확정(`configs/model.yaml`), VARCO-VISION-2.0-1.7B 비교 실험용 2순위 |
