@@ -240,5 +240,5 @@ exp_04(train+val 2,400건 재학습)가 리더보드 종합 0.6243으로 사전 
 - 어댑터: Kaggle Output의 `checkpoint-600`에서 `adapter_config.json`, `adapter_model.safetensors`만 `checkpoints/exp04_checkpoint-600/`으로 복사(sha256 e56b932e... 원본과 일치, git 제외).
 - 모델자료 zip: exp_04 어댑터, 코드·설정 67개(`configs/qlora_exp04.yaml` 포함), 갱신한 실행 매뉴얼. 문서자료 zip: 갱신한 설명 문서(리더보드 0.6243 / 19팀 중 18위, exp_04 설명, 검증 점수가 없다는 점 명시).
 - 서비스(`serve.py`)는 어댑터 경로만 바꾸면 그대로 동작한다. 단 14절 이전의 지연 실측(13절)은 exp_03 어댑터로 측정했다. 어댑터 구조(r16, 같은 모듈)가 같아 지연은 같은 수준일 것이나 exp_04로 다시 재지는 않았다.
-- 재제출 대상: 모델자료 zip과 문서자료 zip(둘 다 내용이 바뀜). CSV는 이미 제출함.
+- 재제출: 모델자료 zip과 문서자료 zip 모두 사용자가 2026-11-02 재제출 완료. CSV는 이미 제출함.
 
