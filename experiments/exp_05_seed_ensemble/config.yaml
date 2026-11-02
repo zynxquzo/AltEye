@@ -31,4 +31,4 @@ caveats: >
   (e) 이 모델 3개를 서비스에 같이 쓰려면 추론이 3배 걸린다. 앙상블이 채택되더라도 모델자료 zip은 어댑터 3개 구성을 별도로 정리해야 한다. 이 위험은 채택 후 결정한다.
   (f) 학습 샘플 순서(seed)만 통제한다. LoRA 초기화는 시드로 고정하지 않아 같은 seed를 다시 돌려도 결과가 다르다(재현성 한계, 기존 실험도 같다).
 cost: Kaggle T4 커밋 실행 약 5.5시간(notebooks/07_seed_member_commit_run.ipynb). 앙상블 합치기는 GPU 불필요.
-status: 구현·테스트 완료, Kaggle 실행 대기
+status: 구성원 학습·앙상블 CSV 생성 완료, 리더보드 제출 대기 (results.md)
