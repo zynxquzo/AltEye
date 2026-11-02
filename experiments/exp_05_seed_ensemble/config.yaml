@@ -1,0 +1,34 @@
+exp_id: exp_05_seed_ensemble
+stage: 5 (실험) / 8 (개선)
+date_preregistered: 2026-11-02   # 구성원 학습·추론 전에 고정한 기준. 리더보드 점수는 exp_04 + imp_08까지만 본 상태
+motivation: >
+  exp_04 + imp_08의 리더보드 종합은 0.6243으로 대회 베이스라인(0.627)에 0.003 못 미친다. exp_03 + imp_08(0.7775 / 0.4494)은 이진 F1이,
+  exp_04 + imp_08(0.7500 / 0.4987)은 macro F1이 더 높아 서로 다른 방향의 오류를 가진다. 독립에 가까운 모델 3개의 다수결로 개별 오류를 줄일 수 있는지 본다.
+hypothesis: >
+  exp_03 + imp_08, exp_04 + imp_08, exp_05(exp_04와 seed만 다른 재학습) + imp_08의 test 예측을 레코드별 다수결로 합치면
+  개별 모델의 무작위 오류가 줄어 리더보드 종합 점수가 exp_04 + imp_08(0.6243)보다 오른다.
+members:
+  - experiments/test_submission/submission_exp04_imp08.csv     # 동률일 때 이 라벨을 쓴다(현재 최고 제출)
+  - experiments/test_submission/submission_exp03_imp08.csv
+  - experiments/test_submission/submission_exp05_imp08.csv     # 새로 학습: configs/qlora_exp05.yaml (training.seed 42 -> 7, 나머지 exp_04와 같음)
+voting_rule: >
+  scripts/ensemble_vote.py --inputs (위 순서). 2표 이상 라벨을 쓰고, 세 모델이 모두 다르면 첫 번째(exp_04) 라벨을 쓴다.
+  각 구성원에는 imp_08 후처리가 이미 적용돼 있다. 투표 뒤 추가 후처리는 하지 않는다.
+sanity_gates_preregistered: >
+  구성원 exp_05(노트북이 출력): (1) 마지막 25스텝 평균 loss 0.2 이하, (2) test 예측 분포(적절 55~80%, 불충분형 10~35%, 5개 라벨 이상),
+  (3) exp_04 + imp_08과 일치율 80% 이상, (4) 예측 실패 0건과 CSV 600행. 하나라도 어긋나면 앙상블을 만들지 않고 원인을 먼저 본다.
+  앙상블 CSV: 600행, 7범주 라벨, 3개 입력 모두와 일치율 80% 이상(다수결이므로 구조상 대부분 그렇다. 낮으면 입력 파일을 잘못 넣은 것).
+adoption_criteria_preregistered: >
+  앙상블 제출의 리더보드 종합이 0.6243보다 높으면 채택(최종 제출). 같거나 낮으면 기각하고 exp_04 + imp_08 제출을 유지한다.
+  이진 F1과 macro F1은 따로 보고하되 채택은 종합으로 한다.
+  점수를 본 뒤 투표 구성(구성원 교체, 가중, 동률 규칙), 후처리, 다른 조합을 시도하지 않는다. 앙상블 제출은 한 번만 한다.
+  구성원 exp_05 단독은 제출하지 않는다(재제출 횟수 절약, 리더보드에 맞춘 선택 방지).
+caveats: >
+  (a) exp_04와 exp_05는 val이 학습에 들어갔고 exp_03은 아니다. 앙상블은 val로 평가할 수 없다.
+  (b) 같은 설정, 같은 데이터에서 seed만 바꾼 모델은 오류가 상관돼 있어 다수결 이득이 작을 수 있다. 기대 효과는 종합 +0.00~0.02이고 오를 보장이 없다.
+  (c) 평가 데이터 600건, 단일 제출이라 점수 차가 작으면 우연과 구분되지 않는다.
+  (d) 앙상블이 베이스라인(0.627)을 넘더라도 그 차이는 작아 의미 있는 개선이라고 말하지 않는다.
+  (e) 이 모델 3개를 서비스에 같이 쓰려면 추론이 3배 걸린다. 앙상블이 채택되더라도 모델자료 zip은 어댑터 3개 구성을 별도로 정리해야 한다. 이 위험은 채택 후 결정한다.
+  (f) 학습 샘플 순서(seed)만 통제한다. LoRA 초기화는 시드로 고정하지 않아 같은 seed를 다시 돌려도 결과가 다르다(재현성 한계, 기존 실험도 같다).
+cost: Kaggle T4 커밋 실행 약 5.5시간(notebooks/07_seed_member_commit_run.ipynb). 앙상블 합치기는 GPU 불필요.
+status: 구현·테스트 완료, Kaggle 실행 대기
