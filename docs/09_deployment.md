@@ -179,7 +179,7 @@ python scripts/serve.py --backend hf --adapter-path path/to/checkpoint-470
 |---|---|---|
 | 제출 CSV | `experiments/test_submission/submission_exp03.csv` | 준비 완료 |
 | 문서자료 zip | `submission/AltEye_문서자료.zip` (설명 문서 docx + 원본 md) | 준비 완료. 원문은 `docs/report/AltEye_설명문서.md`, 변환은 `scripts/build_report_docx.py` |
-| 모델자료 zip | `submission/AltEye_모델자료.zip` (142.9MB: exp_04 어댑터 checkpoint-600, 코드·설정 67개, 실행 매뉴얼, CHECKSUMS) | 준비 완료. 용량 때문에 git에는 없고 `scripts/build_model_zip.py --adapter-dir checkpoints/exp04_checkpoint-600`로 만든다. 매뉴얼 원문은 `docs/report/모델_실행_매뉴얼.md` |
+| 모델자료 zip | `submission/AltEye_모델자료.zip` (428.4MB: 어댑터 3개 exp_03/exp_04/exp_05, 코드·설정 70개, 실행 매뉴얼, 제출 CSV 4개, CHECKSUMS) | 준비 완료. 용량 때문에 git에는 없고 `scripts/build_model_zip.py --adapters exp03=checkpoints/exp03_checkpoint-470 exp04=checkpoints/exp04_checkpoint-600 exp05=checkpoints/exp05_checkpoint-600`로 만든다. 매뉴얼 원문은 `docs/report/모델_실행_매뉴얼.md` |
 
 설명 문서 구성: 개요, 활용 데이터, 모델 개발 방법, 실험 및 평가(한계 포함), 서비스화, 기대효과, 재현 방법. 문서의 수치는 모두 이 저장소의 05~09 문서에서 가져왔고, 평가 데이터 점수는 아직 모르므로 쓰지 않았다.
 
@@ -241,4 +241,13 @@ exp_04(train+val 2,400건 재학습)가 리더보드 종합 0.6243으로 사전 
 - 모델자료 zip: exp_04 어댑터, 코드·설정 67개(`configs/qlora_exp04.yaml` 포함), 갱신한 실행 매뉴얼. 문서자료 zip: 갱신한 설명 문서(리더보드 0.6243 / 19팀 중 18위, exp_04 설명, 검증 점수가 없다는 점 명시).
 - 서비스(`serve.py`)는 어댑터 경로만 바꾸면 그대로 동작한다. 단 14절 이전의 지연 실측(13절)은 exp_03 어댑터로 측정했다. 어댑터 구조(r16, 같은 모듈)가 같아 지연은 같은 수준일 것이나 exp_04로 다시 재지는 않았다.
 - 재제출: 모델자료 zip과 문서자료 zip 모두 사용자가 2026-11-02 재제출 완료. CSV는 이미 제출함.
+
+## 15. exp_05 앙상블 채택에 따른 제출 자료 재구성 (2026-11-02)
+최종 제출 CSV가 3모델 다수결 앙상블(리더보드 종합 0.6602)이 되어, 모델자료 zip이 이를 재현할 수 있도록 다시 구성했다.
+- **모델자료 zip(428.4MB)**: 어댑터 3개(`adapter_exp03/`, `adapter_exp04/`, `adapter_exp05/`), 코드·설정 70개(`ensemble_vote.py`, `qlora_exp05.yaml` 포함), 갱신한 실행 매뉴얼, 최종 제출 CSV와 구성원 CSV 4개(`results/`), 파일별 sha256(`CHECKSUMS.txt`). `scripts/build_model_zip.py`는 `--adapters 이름=폴더 ...` 형식으로 바뀌었다.
+- **매뉴얼**: 어댑터마다 추론 -> imp_08 -> 제출 CSV를 만든 뒤 `scripts/ensemble_vote.py`로 합치는 절차(4절), 앙상블 전체 소요 약 1.5시간(T4, 어댑터당 약 30분).
+- **서비스의 한계**: `serve.py`와 API는 어댑터 하나만 서빙한다. 앙상블 서빙(모델 3개 순차 추론 후 다수결)은 구현하지 않았다. 구현하면 건당 지연이 약 3배(약 8초)가 된다는 것은 추정이며 측정하지 않았다. 매뉴얼에 이 점을 명시했다.
+- **재현 검증의 한계**: 새 zip만으로 전체 절차를 다시 실행해 같은 CSV가 나오는지는 확인하지 못했다. 각 어댑터 추론은 제출 때 Kaggle에서 실행했고 결과 CSV를 `results/`에 같이 넣어 대조할 수 있게 했다.
+- **용량**: 428MB로 이전(143MB)의 약 3배다. 제출 사이트의 업로드 한도는 확인하지 못했다.
+- 재제출 대상: 모델자료 zip, 문서자료 zip(설명 문서를 앙상블 기준으로 수정함).
 
