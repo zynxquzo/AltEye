@@ -1,6 +1,6 @@
 """제출용 모델자료 zip을 만든다: 어댑터 + 실행에 필요한 코드·설정 + 실행 매뉴얼.
 
-    python scripts/build_model_zip.py --adapter-dir checkpoints/exp03_checkpoint-470
+    python scripts/build_model_zip.py --adapter-dir checkpoints/exp04_checkpoint-600
 
 코드와 설정은 git에 추적되는 파일 중 src/, scripts/, configs/, requirements.txt, pyproject.toml만 넣는다(데이터·결과·문서·테스트는 제외).
 어댑터는 adapter_config.json, adapter_model.safetensors 두 파일만 넣고 sha256을 CHECKSUMS.txt에 적는다.

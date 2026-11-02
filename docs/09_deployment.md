@@ -179,7 +179,7 @@ python scripts/serve.py --backend hf --adapter-path path/to/checkpoint-470
 |---|---|---|
 | 제출 CSV | `experiments/test_submission/submission_exp03.csv` | 준비 완료 |
 | 문서자료 zip | `submission/AltEye_문서자료.zip` (설명 문서 docx + 원본 md) | 준비 완료. 원문은 `docs/report/AltEye_설명문서.md`, 변환은 `scripts/build_report_docx.py` |
-| 모델자료 zip | `submission/AltEye_모델자료.zip` (142.8MB: exp_03 어댑터, 코드·설정 59개, 실행 매뉴얼, CHECKSUMS) | 준비 완료. 용량 때문에 git에는 없고 `scripts/build_model_zip.py --adapter-dir checkpoints/exp03_checkpoint-470`로 만든다. 매뉴얼 원문은 `docs/report/모델_실행_매뉴얼.md` |
+| 모델자료 zip | `submission/AltEye_모델자료.zip` (142.9MB: exp_04 어댑터 checkpoint-600, 코드·설정 67개, 실행 매뉴얼, CHECKSUMS) | 준비 완료. 용량 때문에 git에는 없고 `scripts/build_model_zip.py --adapter-dir checkpoints/exp04_checkpoint-600`로 만든다. 매뉴얼 원문은 `docs/report/모델_실행_매뉴얼.md` |
 
 설명 문서 구성: 개요, 활용 데이터, 모델 개발 방법, 실험 및 평가(한계 포함), 서비스화, 기대효과, 재현 방법. 문서의 수치는 모두 이 저장소의 05~09 문서에서 가져왔고, 평가 데이터 점수는 아직 모르므로 쓰지 않았다.
 
@@ -234,4 +234,11 @@ README에 결과 요약을 추가하고 디렉토리 구조와 실행 흐름을 
 - 측정 30건의 예측은 적절 17, 불충분형 13이다. 표본이 작아 분포로 해석하지 않는다.
 
 **한계**: 순차 30건과 동시 4건뿐이다. 장시간 부하, 큰 이미지(10MB 근처), 메모리 누수 여부는 측정하지 않았다. Kaggle T4 한 대 기준이고 다른 GPU에서는 달라진다. 서버 모델 태그가 `lora(checkpoints)`로 찍혔다(부모 폴더 이름을 쓰던 버그, `scripts/serve.py`에서 어댑터 폴더 이름을 쓰도록 수정함).
+
+## 14. exp_04 채택에 따른 제출 자료 갱신 (2026-11-02)
+exp_04(train+val 2,400건 재학습)가 리더보드 종합 0.6243으로 사전 등록 기준을 넘어 최종 모델이 됐다. 이에 맞춰 제출 자료를 다시 만들었다.
+- 어댑터: Kaggle Output의 `checkpoint-600`에서 `adapter_config.json`, `adapter_model.safetensors`만 `checkpoints/exp04_checkpoint-600/`으로 복사(sha256 e56b932e... 원본과 일치, git 제외).
+- 모델자료 zip: exp_04 어댑터, 코드·설정 67개(`configs/qlora_exp04.yaml` 포함), 갱신한 실행 매뉴얼. 문서자료 zip: 갱신한 설명 문서(리더보드 0.6243 / 19팀 중 18위, exp_04 설명, 검증 점수가 없다는 점 명시).
+- 서비스(`serve.py`)는 어댑터 경로만 바꾸면 그대로 동작한다. 단 14절 이전의 지연 실측(13절)은 exp_03 어댑터로 측정했다. 어댑터 구조(r16, 같은 모듈)가 같아 지연은 같은 수준일 것이나 exp_04로 다시 재지는 않았다.
+- 재제출 대상: 모델자료 zip과 문서자료 zip(둘 다 내용이 바뀜). CSV는 이미 제출함.
 
