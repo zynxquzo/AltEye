@@ -19,7 +19,7 @@
 - [x] exp_04 제출·채택 완료(2026-11-02, 종합 0.6243)
 - [x] exp_04 어댑터 회수, 모델자료·문서자료 zip 갱신 완료(2026-11-02)
 - [x] 갱신한 모델자료·문서자료 zip 재제출 완료(2026-11-02, 사용자)
-- [x] exp_05 앙상블 제출·채택 완료(2026-11-02, 종합 0.6602). 제출 자료(모델·문서 zip)는 앙상블 구성으로 갱신 완료(2026-11-02). **남은 것: 사용자가 두 zip 재제출.** 구성원 실행·앙상블 생성 완료(2026-11-02). `experiments/test_submission/submission_ensemble_exp03_04_05.csv`를 제출하고 종합 > 0.6243이면 채택. (원래 항목: `notebooks/07_seed_member_commit_run.ipynb`를 Kaggle에서 커밋 실행(약 5.5시간) -> `submission_exp05_imp08.csv` 회수 -> `scripts/ensemble_vote.py --inputs submission_exp04_imp08.csv submission_exp03_imp08.csv submission_exp05_imp08.csv`로 합쳐 제출(종합 > 0.6243이면 채택). 구현·기준 등록 완료
+- [x] exp_05 앙상블 제출·채택 완료(2026-11-02, 종합 0.6602). 제출 자료(모델·문서 zip)는 앙상블 구성으로 갱신 완료(2026-11-02). 두 zip 재제출 완료(2026-11-02, 사용자). 구성원 실행·앙상블 생성 완료(2026-11-02). `experiments/test_submission/submission_ensemble_exp03_04_05.csv`를 제출하고 종합 > 0.6243이면 채택. (원래 항목: `notebooks/07_seed_member_commit_run.ipynb`를 Kaggle에서 커밋 실행(약 5.5시간) -> `submission_exp05_imp08.csv` 회수 -> `scripts/ensemble_vote.py --inputs submission_exp04_imp08.csv submission_exp03_imp08.csv submission_exp05_imp08.csv`로 합쳐 제출(종합 > 0.6243이면 채택). 구현·기준 등록 완료
 - [ ] 소수 클래스(중복형, 장식오용형) 재현율 개선: 업샘플링 또는 가중치 재설계. 중복형 학습 레코드가 12개 페이지에서만 나왔다는 한계가 있다
 - [ ] seed 반복으로 exp_02/exp_03 차이가 학습 무작위성인지 확인
 - [ ] 페이지 단위 교차검증으로 소수 클래스 평가 표본 늘리기 (val 520건은 macro F1의 대리 지표로 부족했다, 07 문서 11절)
